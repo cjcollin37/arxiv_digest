@@ -102,8 +102,8 @@ podcast:
 
   # Optional private podcast feed on GitHub Pages (see README, step 6).
   feed:
-    enabled: false
-    site_url: https://YOUR-GITHUB-USERNAME.github.io/arxiv-digest
+    enabled: true
+    site_url: https://cjcollin37.github.io/arxiv_digest
     title: Small Worlds Daily
     keep_episodes: 15
 
