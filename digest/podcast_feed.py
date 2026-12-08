@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 from datetime import date, datetime, time, timezone
 from email.utils import format_datetime
@@ -17,9 +18,21 @@ def _hms(seconds: float) -> str:
     return f"{s // 3600:d}:{s % 3600 // 60:02d}:{s % 60:02d}"
 
 
+def site_url(feed_cfg: dict) -> str:
+    """The GitHub Pages address. Worked out from the repo name unless set in config.yaml."""
+    url = (feed_cfg.get("site_url") or "").strip()
+    repo = os.environ.get("GITHUB_REPOSITORY", "")      # "owner/name", set by GitHub Actions
+    if not url and "/" in repo:
+        owner, name = repo.split("/", 1)
+        url = f"https://{owner.lower()}.github.io/{name}"
+    if not url:
+        raise RuntimeError("Set podcast.feed.site_url in config.yaml (or run on GitHub Actions)")
+    return url.rstrip("/")
+
+
 def update_site(site: Path, feed_cfg: dict, author: str, mp3: Path, day: date,
                 headline: str, featured: list[Paper], duration_s: float) -> str:
-    base = feed_cfg["site_url"].rstrip("/")
+    base = site_url(feed_cfg)
     site.mkdir(parents=True, exist_ok=True)
     (site / "episodes").mkdir(exist_ok=True)
     (site / ".nojekyll").touch()

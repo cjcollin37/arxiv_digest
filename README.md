@@ -21,61 +21,63 @@ Each run uses your Claude plan's usage like any Claude Code session. That's 5–
 
 ---
 
-## Setup (about 20 minutes)
+## Set up your own copy (about 20 minutes, all in the browser except step 3)
 
-### 1. Create the repository
-Create a new GitHub repository (e.g. `arxiv-digest`) and push these files, including `.github/workflows/daily.yml`.
+You need: a GitHub account, a Claude subscription (Pro, Max, Team or Enterprise), a Gmail account to send from, and Claude Code installed on your computer (only for step 3).
 
-*Public or private?* Either works for email. The podcast feed (step 6) uses GitHub Pages, which on a free account needs a **public** repo. Your tokens stay private either way because they live in encrypted secrets. The only personal thing in a public repo is `config.yaml` (your research interests).
+### 1. Copy the repository
+Click **Use this template → Create a new repository** at the top of this repo's GitHub page. Name it anything. Choose **Public** if you want the podcast feed (GitHub Pages is free only for public repos); private is fine for email only.
 
-### 2. Make a Claude subscription token
-On your own machine, run:
+### 2. Describe yourself in `config.yaml`
+In your new repo, open `config.yaml` and click the pencil icon to edit it in the browser:
+- Replace `profile` (name, summary, topic tiers, `watch_authors`) with your own. This is the ranking rubric, so be specific. The podcast greets you by the first word of `name`.
+- Adjust `arxiv.categories` if you follow other listings.
+- Commit the change.
+
+### 3. Make a Claude token
+Open the **Terminal** app (a real terminal: this won't work from inside a Claude Code chat) and run:
 
 ```bash
 claude setup-token
 ```
 
-It opens a browser login and prints a long-lived (one-year) token. It needs a Pro, Max, Team or Enterprise plan. Save the token as the `CLAUDE_CODE_OAUTH_TOKEN` secret (step 4). When it expires, run the command again and update the secret.
+Log in when the browser opens. If it shows a code, paste it back into Terminal. Terminal then prints a long token starting with `sk-ant-oat`. Copy all of it. If it wraps onto several lines, that's fine.
 
-### 3. Set up the sending email account
-Use a Gmail account you control:
-1. Turn on 2-Step Verification for the Google account.
-2. Create an app password at <https://myaccount.google.com/apppasswords>.
-3. Use that 16-character password as `SMTP_PASSWORD` below (not your normal password).
+The token is tied to *your* Claude subscription and lasts a year. Don't share it.
 
-You can send *to* any address, such as your UChicago email.
+### 4. Make a Gmail app password
+1. Turn on 2-Step Verification for the Gmail account that will send the digest.
+2. Create an app password at <https://myaccount.google.com/apppasswords>. It's 16 characters; use it instead of your normal password.
 
-### 4. Add repository secrets
-Go to **Settings → Secrets and variables → Actions → New repository secret** and add:
+### 5. Add the secrets: one secret per value
+In your repo: **Settings → Secrets and variables → Actions → Secrets tab → New repository secret**. Create each of these as a *separate* secret. Put the name in the **Name** box and only the value in the **Secret** box (no `NAME: value` lines):
 
-| Secret | Value |
+| Name | Secret |
 |---|---|
-| `CLAUDE_CODE_OAUTH_TOKEN` | the token from `claude setup-token` |
+| `CLAUDE_CODE_OAUTH_TOKEN` | the token from step 3 |
 | `SMTP_USER` | the sending Gmail address |
-| `SMTP_PASSWORD` | the Gmail app password |
-| `EMAIL_TO` | where the digest goes (defaults to `SMTP_USER`) |
-| `ARXIV_CONTACT_EMAIL` | optional; the contact address arXiv asks bots to send (defaults to `EMAIL_TO`) |
-| `GEMINI_API_KEY` | optional; only for `tts_engine: gemini` |
-| `SMTP_HOST`, `SMTP_PORT` | optional; default `smtp.gmail.com` / `465` |
+| `SMTP_PASSWORD` | the app password from step 4 |
+| `EMAIL_TO` | where the digest should arrive (optional; defaults to `SMTP_USER`) |
 
-Do **not** add an `ANTHROPIC_API_KEY` secret. If one is set, it overrides the subscription and gets billed.
+Do **not** add an `ANTHROPIC_API_KEY`. It would override your subscription and be billed.
 
-### 5. Test
-- Read through `profile` in `config.yaml`. This is the ranking rubric, so the better it describes you, the better the picks.
-- Go to the **Actions** tab, choose **Daily arXiv digest → Run workflow**. The "force" box is ticked by default so a test works at any time on a weekday. (arXiv's feeds are empty on weekends, so a weekend test finds nothing to send.)
-- A digest should land in your inbox in ~10–15 minutes. The first run also downloads the ~350 MB voice model, which is cached afterwards. Each run saves its outputs (HTML, script, MP3, every paper's score) as a downloadable artifact on the run page for 7 days.
+### 6. Allow the workflow to publish
+**Settings → Actions → General → Workflow permissions → Read and write permissions → Save.**
 
-After that it runs automatically Monday–Friday at 11:30 UTC (5:30 am Chicago time in winter, 6:30 am in summer). GitHub's scheduler can run late by a few minutes to an hour at busy times.
+### 7. Test it
+Open the **Actions** tab, click **Daily arXiv digest** on the left (approve enabling workflows if GitHub asks), then **Run workflow**. It takes about 5–15 minutes, and the first run is slower because it downloads the voice model. The digest lands in your inbox.
 
-### 6. Optional: subscribe in your podcast app
-1. In `config.yaml`, set `podcast.feed.enabled: true` and `site_url: https://<your-username>.github.io/<repo-name>`.
-2. Run the workflow once by hand. It creates a `gh-pages` branch.
-3. In **Settings → Pages**, set Source to *Deploy from a branch*, branch `gh-pages`, folder `/ (root)`.
-4. Within a minute or two, `https://<your-username>.github.io/<repo-name>/feed.xml` is live. Add it in your podcast app:
-   - **Apple Podcasts:** Library → ⋯ → *Follow a Show by URL*
-   - **Overcast / Pocket Casts:** Add podcast → paste the URL
+If it fails, open the run: the first step reports how many characters each secret has (never the values), and a red box at the top gives the reason.
 
-The feed keeps the last 15 episodes. It's unlisted and marked `itunes:block` so directories won't index it, but anyone with the URL could listen.
+After that it runs every weekday at 11:30 UTC (5:30 am Chicago in winter).
+
+### 8. Optional: get the podcast in Apple Podcasts / Overcast
+After the first successful run:
+1. **Settings → Pages**: Source **Deploy from a branch**, branch **`gh-pages`**, folder **`/ (root)`**, **Save**.
+2. A minute later, your feed is at `https://<your-github-username>.github.io/<repo-name>/feed.xml`.
+3. **Apple Podcasts:** Library → ⋯ → *Follow a Show by URL*. **Overcast / Pocket Casts:** Add podcast → paste the URL.
+
+The feed is unlisted (marked so directories won't index it), but anyone with the URL can listen. Change the show name in `podcast.feed.title` and the artwork in `assets/` (see `assets/make_cover.py`).
 
 ---
 

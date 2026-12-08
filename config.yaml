@@ -103,7 +103,8 @@ podcast:
   # Optional private podcast feed on GitHub Pages (see README, step 6).
   feed:
     enabled: true
-    site_url: https://cjcollin37.github.io/arxiv_digest
+    # Leave blank: worked out from the repo (https://<owner>.github.io/<repo>).
+    site_url: ""
     title: arXiv Daily Digest
     keep_episodes: 15
     cover_file: assets/cover.jpg   # podcast artwork (3000x3000); regenerate with assets/make_cover.py
