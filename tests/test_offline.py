@@ -78,6 +78,20 @@ def test_json_call():
     assert len(calls) == 2
 
 
+def test_json_call_auth_fails_fast():
+    def fake_run(cmd, input, capture_output, text, timeout, cwd, env):
+        return subprocess.CompletedProcess(cmd, 1, json.dumps(
+            {"is_error": True, "result": "Not logged in · Please run /login", "api_error_status": None}), "")
+    with mock.patch("digest.llm.subprocess.run", fake_run), \
+         mock.patch("digest.llm.time.sleep", side_effect=AssertionError("should not retry")):
+        try:
+            llm._json_call("m", "sys", "hi", {"type": "object"}, 10, "low")
+        except RuntimeError as e:
+            assert "CLAUDE_CODE_OAUTH_TOKEN" in str(e)
+        else:
+            raise AssertionError("expected RuntimeError")
+
+
 def test_gemini_engine():
     segs = [{"title": "Intro", "turns": [{"speaker": "Maya", "text": "Hi " * 10, "style": ""},
                                          {"speaker": "Theo", "text": "Yo " * 10, "style": "wry"}]}]
@@ -131,5 +145,6 @@ def test_pipeline(tmp_path=None):
 if __name__ == "__main__":
     test_parse(); print("parse ok")
     test_json_call(); print("claude -p wrapper ok")
+    test_json_call_auth_fails_fast(); print("auth fail-fast ok")
     test_gemini_engine(); print("gemini engine ok")
     test_pipeline()

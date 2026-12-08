@@ -68,8 +68,13 @@ def _json_call(model: str, system: str, user: str, schema: dict,
                     return out["structured_output"]
                 detail = (out or {}).get("result") or (out or {}).get("subtype") or r.stderr or r.stdout
                 last = f"exit {r.returncode}: {str(detail).strip()[:500]}"
-                if out is None and "login" in (r.stderr + r.stdout).lower():
-                    raise RuntimeError(f"Claude Code is not logged in: {last}")
+                text = str(detail).lower()
+                if (out or {}).get("api_error_status") in (401, 403) or any(
+                        k in text for k in ("not logged in", "/login", "failed to authenticate",
+                                            "invalid api key", "oauth")):
+                    raise RuntimeError(
+                        f"Claude login failed ({str(detail).strip()[:300]}). Check the "
+                        "CLAUDE_CODE_OAUTH_TOKEN secret, or make a new one with `claude setup-token`.")
         wait = 30 * (attempt + 1)
         log.warning("claude -p attempt %d failed (%s); retrying in %ss", attempt + 1, last, wait)
         time.sleep(wait)

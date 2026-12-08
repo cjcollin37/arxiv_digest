@@ -132,4 +132,12 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except Exception as e:
+        log.exception("Digest run failed")
+        if os.environ.get("GITHUB_ACTIONS"):
+            # Annotations are visible on the run page without opening the log.
+            msg = f"{type(e).__name__}: {e}".replace("%", "%25").replace("\r", "").replace("\n", " ")
+            print(f"::error title=arXiv digest failed::{msg}", flush=True)
+        sys.exit(1)
