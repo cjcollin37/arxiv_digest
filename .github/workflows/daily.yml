@@ -1,0 +1,100 @@
+name: Daily arXiv digest
+
+on:
+  schedule:
+    # 11:30 UTC = 5:30 am Chicago in winter, 6:30 am in summer.
+    # arXiv announces Sunday-Thursday evenings, so this runs Monday-Friday.
+    - cron: "30 11 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Run even if today's arXiv feed looks stale (use for testing)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write   # lets the job publish the podcast feed to the gh-pages branch
+
+concurrency:
+  group: arxiv-digest
+  cancel-in-progress: false
+
+jobs:
+  digest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          pip install -r requirements.txt
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+
+      - name: Install Claude Code
+        run: |
+          curl -fsSL https://claude.ai/install.sh | bash
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Cache Kokoro voice model
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/kokoro
+          key: kokoro-model-v1.0
+
+      - name: Fetch existing podcast site (if any)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if git ls-remote --exit-code --heads origin gh-pages >/dev/null 2>&1; then
+            git clone -q --depth 1 --branch gh-pages \
+              "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" site
+            rm -rf site/.git
+          fi
+
+      - name: Build and send digest
+        env:
+          # Subscription token from `claude setup-token` (no API credits used).
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # Only needed if podcast.tts_engine is "gemini".
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          ARXIV_CONTACT_EMAIL: ${{ secrets.ARXIV_CONTACT_EMAIL }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          EMAIL_TO: ${{ secrets.EMAIL_TO }}
+        run: |
+          # Empty secrets arrive as empty strings; fall back to Gmail defaults.
+          export SMTP_HOST="${SMTP_HOST:-smtp.gmail.com}" SMTP_PORT="${SMTP_PORT:-465}"
+          unset ANTHROPIC_API_KEY   # an API key would override the subscription
+          claude --version
+          python run.py ${{ (github.event_name == 'workflow_dispatch' && inputs.force) && '--force' || '' }}
+
+      - name: Publish podcast feed
+        if: hashFiles('site/feed.xml') != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd site
+          git init -q -b gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Episode $(date -u +%F)"
+          # Force-push a single commit so old episodes don't bloat the repo history.
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
+
+      - name: Keep run outputs for 7 days
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: digest-${{ github.run_id }}
+          path: output/
+          retention-days: 7
+          if-no-files-found: ignore

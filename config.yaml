@@ -1,0 +1,113 @@
+# ============================================================================
+#  Daily arXiv digest: configuration
+#  Edit freely. Everything the pipeline "knows" about you lives in this file.
+# ============================================================================
+
+profile:
+  name: Collin Cherubim
+  summary: >
+    NASA Sagan Fellow at the University of Chicago (PhD, Harvard Earth and
+    Planetary Sciences, advised by Robin Wordsworth and David Charbonneau).
+    Works in both theory and observation of small exoplanets, modeling planetary
+    evolution through atmospheric escape and magma ocean processes.
+
+  # Scored 9-10: the center of the research program.
+  core_topics:
+    - "Atmospheric escape of any kind: XUV/photoevaporation, core-powered mass loss, hydrodynamic and Jeans escape, boil-off, fractionation during escape, escape modeling and its observational signatures"
+    - "Magma oceans: magma ocean evolution, interior-atmosphere exchange, outgassing, volatile partitioning and redox, crystallization, lava worlds"
+    - "Sub-Neptunes, super-Earths and rocky exoplanets: evolution, interiors, envelopes, the radius valley and mass-radius demographics"
+    - "Metastable helium (He I 10830 Angstrom) observations and modeling, for planets of any size including giants"
+
+  # Scored 7-8: directly useful, read most of these.
+  strong_topics:
+    - "Transmission spectroscopy of small planets in the UV, visible and infrared (JWST, HST, ground-based high resolution), including stellar contamination of transit spectra"
+    - "Atmospheres of rocky planets: secondary atmospheres, atmospheric retention around M dwarfs, thermal emission or eclipse tests for atmospheres"
+    - "Biosignatures and the habitability of terrestrial exoplanets"
+    - "Formation and early evolution of small planets, including primordial envelope accretion and loss"
+    - "Other escape tracers: Lyman-alpha, H-alpha, metal lines, escaping tails"
+
+  # Scored 5-6: worth a skim.
+  adjacent_topics:
+    - "Origins of life and prebiotic chemistry in a planetary context"
+    - "Astrobiology more broadly"
+    - "High-energy (XUV) output, flares and activity of planet host stars, as they bear on escape or habitability"
+    - "Atmospheric evolution of early Earth, Venus and Mars as analogs for rocky exoplanets"
+    - "Instruments, surveys and techniques for characterizing small planets"
+
+  # Pushed down to 0-4 unless they clearly touch the topics above.
+  deprioritize:
+    - "Hot Jupiter retrievals and giant-planet atmospheres with no escape or small-planet relevance"
+    - "Solar System small bodies, comets, meteoritics, debris disks"
+    - "Star and galaxy formation, cosmology"
+
+  # Papers by these people are always featured (and flagged), whatever their score.
+  # Matching uses surname plus first initial, so "D. Charbonneau" matches but
+  # Paul Charbonneau (solar dynamo) does not.
+  watch_authors:
+    - Robin Wordsworth
+    - David Charbonneau
+    - Collin Cherubim
+
+arxiv:
+  # Daily listings to scan. Others you might add: physics.ao-ph, physics.chem-ph,
+  # astro-ph.GA, q-bio.PE.
+  categories:
+    - astro-ph.EP
+    - astro-ph.SR
+    - astro-ph.IM
+    - physics.geo-ph
+  include_cross_lists: true     # papers cross-listed into these categories
+  include_replacements: false   # revised versions of older papers
+  # arXiv asks automated clients to identify themselves. The address comes from
+  # the ARXIV_CONTACT_EMAIL (or EMAIL_TO) secret so it stays out of the repo;
+  # this value is only a fallback.
+  contact_email: ""
+
+selection:
+  featured_min_score: 7   # full summary in the email, and a podcast segment
+  max_featured: 10
+  also_min_score: 5       # one line each under "Also worth a look"
+  max_also: 10
+
+# Run through the Claude Code CLI (`claude -p`) on your Claude subscription,
+# not the paid API. Any model name or alias the CLI accepts works here.
+models:
+  scorer: claude-haiku-5-5    # fast first pass over every abstract
+  writer: claude-sonnet-5-5   # writes the digest and the podcast script
+
+podcast:
+  enabled: true
+  target_minutes: 10
+  # kokoro: free local TTS (Kokoro-82M, ~350 MB model cached by the workflow).
+  # gemini: Gemini multi-speaker TTS. More expressive, but needs GEMINI_API_KEY
+  #         and the free tier only allows a handful of requests per day.
+  tts_engine: kokoro
+  kokoro_speed: 1.05          # 1.0 = natural pace
+  # Two hosts. kokoro_voice: American English voices such as af_heart, af_bella,
+  # af_nicole, am_michael, am_fenrir, am_puck (British: bf_emma, bm_george).
+  # gemini_voice: Gemini prebuilt voices (Kore, Charon, Puck, Aoede, Leda, ...).
+  hosts:
+    - name: Maya
+      kokoro_voice: af_heart
+      gemini_voice: Kore
+    - name: Theo
+      kokoro_voice: am_michael
+      gemini_voice: Charon
+  # The rest of this block applies only to tts_engine: gemini.
+  tts_model: gemini-3.8-flash-tts   # or gemini-3.8-flash-lite-tts
+  # multi_speaker: both hosts in one request per chunk (most natural).
+  # per_turn: one request per line. Slower, but avoids voice bleed between hosts
+  # if you ever hear one host's voice carry into the other's lines.
+  mode: multi_speaker
+
+  # Optional private podcast feed on GitHub Pages (see README, step 6).
+  feed:
+    enabled: false
+    site_url: https://YOUR-GITHUB-USERNAME.github.io/arxiv-digest
+    title: Small Worlds Daily
+    keep_episodes: 15
+
+email:
+  enabled: true
+  attach_audio: true
+  subject_prefix: "arXiv digest"

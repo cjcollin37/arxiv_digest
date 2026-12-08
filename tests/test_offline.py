@@ -1,0 +1,135 @@
+"""Offline end-to-end test: real parsing/rendering, fake Claude/TTS/arXiv responses."""
+import io, json, math, struct, subprocess, sys, wave
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from digest import arxiv_feed, llm, tts  # noqa: E402
+import run  # noqa: E402
+
+FEED = (ROOT / "tests" / "sample_feed.xml").read_text()
+
+
+def fake_get(url, contact, tries=4):
+    return FEED  # same feed for every category, exercises de-duplication
+
+
+def fake_json_call(model, system, user, schema, max_tokens, effort):
+    props = schema["properties"]
+    if "scores" in props:
+        ids = [l.split('"')[1] for l in user.splitlines() if l.startswith("<paper id=")]
+        table = {"2612.01001": 10, "2612.01002": 9, "2612.01004": 8, "2612.01003": 1}
+        return {"scores": [{"id": i, "score": table.get(i, 3), "reason": f"reason for {i}"} for i in ids]}
+    if "headline" in props:
+        ids = [l.split('"')[1] for l in user.splitlines() if l.startswith("<paper id=")]
+        return {"headline": "Helium escape and magma-ocean redox", "overview": "Two core papers today.",
+                "papers": [{"id": i, "summary": f"Summary {i}.", "why_it_matters": f"Why {i}."} for i in ids]}
+    if "segments" in props:
+        names = props["segments"]["items"]["properties"]["turns"]["items"]["properties"]["speaker"]["enum"]
+        seg = lambda t: {"title": t, "turns": [
+            {"speaker": names[0].upper(), "text": "Hello there <short pause> " * 3, "style": ""},
+            {"speaker": names[1], "text": "Indeed " * 40, "style": "wry"}]}
+        return {"segments": [seg("Intro"), seg("Paper 1"), seg("Outro")]}
+    raise AssertionError("unexpected schema")
+
+
+def fake_synth(parts, speech_config, model, api_key):
+    assert all("text" in p for p in parts)
+    if "multiSpeakerVoiceConfig" in speech_config:
+        assert all("speaker" in p["speechMetadata"] for p in parts)
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(24000)
+        n = 24000 // 2
+        w.writeframes(b"".join(struct.pack("<h", int(8000 * math.sin(2 * math.pi * 440 * i / 24000))) for i in range(n)))
+    return buf.getvalue()
+
+
+class FakeKokoro:
+    def __init__(self):
+        self.calls = []
+
+    def create(self, text, voice, speed, lang):
+        import numpy as np
+        assert "<" not in text, text          # pause tags must be stripped
+        self.calls.append((voice, text))
+        n = 2400
+        return (0.2 * np.sin(2 * np.pi * 440 * np.arange(n) / 24000)).astype("float32"), 24000
+
+
+def test_json_call():
+    """The claude -p wrapper: command line, env scrubbing, retry, structured_output."""
+    calls = []
+
+    def fake_run(cmd, input, capture_output, text, timeout, cwd, env):
+        calls.append((cmd, env))
+        assert "ANTHROPIC_API_KEY" not in env
+        assert cmd[:2] == ["claude", "-p"] and "--json-schema" in cmd and input == "hi"
+        if len(calls) == 1:   # first attempt fails, second succeeds
+            return subprocess.CompletedProcess(cmd, 1, json.dumps({"is_error": True, "result": "overloaded"}), "")
+        return subprocess.CompletedProcess(cmd, 0, json.dumps(
+            {"is_error": False, "structured_output": {"ok": True}, "usage": {"input_tokens": 3}}), "")
+
+    with mock.patch("digest.llm.subprocess.run", fake_run), \
+         mock.patch("digest.llm.time.sleep"), \
+         mock.patch.dict("os.environ", {"ANTHROPIC_API_KEY": "sk-should-be-removed"}):
+        assert llm._json_call("m", "sys", "hi", {"type": "object"}, 10, "low") == {"ok": True}
+    assert len(calls) == 2
+
+
+def test_gemini_engine():
+    segs = [{"title": "Intro", "turns": [{"speaker": "Maya", "text": "Hi " * 10, "style": ""},
+                                         {"speaker": "Theo", "text": "Yo " * 10, "style": "wry"}]}]
+    hosts = [{"name": "Maya", "gemini_voice": "Kore"}, {"name": "Theo", "gemini_voice": "Charon"}]
+    out = ROOT / "output" / "gemini_test.mp3"
+    out.parent.mkdir(exist_ok=True)
+    with mock.patch.object(tts, "_synthesize", fake_synth), \
+         mock.patch.dict("os.environ", {"GEMINI_API_KEY": "x"}):
+        dur = tts.render_podcast(segs, hosts, out, model="m", mode="multi_speaker",
+                                 title="t", artist="a", engine="gemini")
+    assert dur > 0.4 and out.stat().st_size > 1000
+    out.unlink()
+
+
+def test_parse():
+    ps = arxiv_feed.parse_feed(FEED, "astro-ph.EP")
+    assert len(ps) == 5
+    p = ps[0]
+    assert p.id == "2612.01001" and p.announce_type == "new"
+    assert p.authors == ["A. Researcher", "David Charbonneau", "B. Student"]
+    assert "Å" in p.abstract and "R⊕" in p.abstract
+    assert ps[1].authors == ["C. Modeler", "D. Theorist"]
+    arxiv_feed.mark_watched(ps, ["Robin Wordsworth", "David Charbonneau"])
+    assert ps[0].watched == ["David Charbonneau"]
+    assert ps[3].watched == []            # Paul Charbonneau is not David
+    assert ps[4].watched == ["Robin Wordsworth"]  # middle initial OK
+
+
+def test_pipeline(tmp_path=None):
+    kokoro = FakeKokoro()
+    with mock.patch.object(arxiv_feed, "_get", fake_get), \
+         mock.patch("digest.arxiv_feed.time.sleep"), \
+         mock.patch.object(llm, "_json_call", fake_json_call), \
+         mock.patch.object(tts, "_kokoro_model", lambda: kokoro), \
+         mock.patch.object(sys, "argv", ["run.py", "--dry-run", "--force"]):
+        assert run.main() == 0
+    assert {v for v, _ in kokoro.calls} == {"af_heart", "am_michael"}
+    out = ROOT / "output"
+    d = json.loads((out / "digest.json").read_text())
+    ids = [f["id"] for f in d["featured"]]
+    assert ids == ["2612.01001", "2612.01002", "2612.01004"], ids
+    assert all(s["id"] != "2611.09999" for s in d["all_scores"])  # replacement excluded
+    assert len(d["all_scores"]) == 4                               # de-duplicated
+    html = (out / "digest.html").read_text()
+    assert "watched: David Charbonneau" in html and "attached" in html
+    mp3s = list(out.glob("*.mp3"))
+    assert mp3s and mp3s[0].stat().st_size > 10_000
+    print("pipeline ok:", ids, mp3s[0].name, mp3s[0].stat().st_size, "bytes")
+
+
+if __name__ == "__main__":
+    test_parse(); print("parse ok")
+    test_json_call(); print("claude -p wrapper ok")
+    test_gemini_engine(); print("gemini engine ok")
+    test_pipeline()

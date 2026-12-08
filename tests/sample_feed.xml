@@ -1,0 +1,65 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<rss xmlns:arxiv="http://arxiv.org/schemas/atom" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/" version="2.0">
+  <channel>
+    <title>astro-ph.EP updates on arXiv.org</title>
+    <link>http://rss.arxiv.org/rss/astro-ph.EP</link>
+    <description>astro-ph.EP updates on the arXiv.org e-print archive.</description>
+    <item>
+      <title>Metastable Helium Escape from a Young Sub-Neptune Observed with Keck/NIRSPEC</title>
+      <link>https://arxiv.org/abs/2612.01001</link>
+      <description>arXiv:2612.01001v1 Announce Type: new 
+Abstract: We detect excess absorption in the He I 10830 \AA{} triplet during the transit of a 2.4 R$_\oplus$ planet, implying $\dot{M} \sim 10^{10}$ g s$^{-1}$.</description>
+      <guid isPermaLink="false">oai:arXiv.org:2612.01001v1</guid>
+      <category>astro-ph.EP</category>
+      <pubDate>Tue, 08 Dec 2026 00:00:00 -0500</pubDate>
+      <arxiv:announce_type>new</arxiv:announce_type>
+      <dc:rights>http://creativecommons.org/licenses/by/4.0/</dc:rights>
+      <dc:creator>A. Researcher, David Charbonneau, B. Student</dc:creator>
+    </item>
+    <item>
+      <title>Magma Ocean Outgassing Sets the Redox State of Super-Earth Atmospheres</title>
+      <link>https://arxiv.org/abs/2612.01002</link>
+      <description>arXiv:2612.01002v1 Announce Type: cross 
+Abstract: Coupled interior-atmosphere models show that H$_2$ dissolution in magma oceans shifts the atmospheric C/O.</description>
+      <guid isPermaLink="false">oai:arXiv.org:2612.01002v1</guid>
+      <category>astro-ph.EP</category>
+      <category>physics.geo-ph</category>
+      <pubDate>Tue, 08 Dec 2026 00:00:00 -0500</pubDate>
+      <arxiv:announce_type>cross</arxiv:announce_type>
+      <dc:creator>C. Modeler and D. Theorist</dc:creator>
+    </item>
+    <item>
+      <title>A Revised Kuiper Belt Object Census</title>
+      <link>https://arxiv.org/abs/2611.09999</link>
+      <description>arXiv:2611.09999v2 Announce Type: replace 
+Abstract: We revise things.</description>
+      <guid isPermaLink="false">oai:arXiv.org:2611.09999v2</guid>
+      <category>astro-ph.EP</category>
+      <pubDate>Tue, 08 Dec 2026 00:00:00 -0500</pubDate>
+      <arxiv:announce_type>replace</arxiv:announce_type>
+      <dc:creator>E. Someone</dc:creator>
+    </item>
+    <item>
+      <title>Solar Dynamo Cycles in a Mean-Field Model</title>
+      <link>https://arxiv.org/abs/2612.01003</link>
+      <description>arXiv:2612.01003v1 Announce Type: new 
+Abstract: We model the solar cycle.</description>
+      <guid isPermaLink="false">oai:arXiv.org:2612.01003v1</guid>
+      <category>astro-ph.SR</category>
+      <pubDate>Tue, 08 Dec 2026 00:00:00 -0500</pubDate>
+      <arxiv:announce_type>new</arxiv:announce_type>
+      <dc:creator>Paul Charbonneau, F. Solar</dc:creator>
+    </item>
+    <item>
+      <title>JWST Thermal Emission Rules Out a Thick Atmosphere on a Hot Rocky Planet</title>
+      <link>https://arxiv.org/abs/2612.01004</link>
+      <description>arXiv:2612.01004v1 Announce Type: new 
+Abstract: MIRI 15 $\mu$m eclipse depth is consistent with a bare rock.</description>
+      <guid isPermaLink="false">oai:arXiv.org:2612.01004v1</guid>
+      <category>astro-ph.EP</category>
+      <pubDate>Tue, 08 Dec 2026 00:00:00 -0500</pubDate>
+      <arxiv:announce_type>new</arxiv:announce_type>
+      <dc:creator>G. Observer, Robin D. Wordsworth</dc:creator>
+    </item>
+  </channel>
+</rss>

@@ -1,0 +1,4 @@
+requests>=2.31
+PyYAML>=6.0
+numpy>=1.26
+kokoro-onnx>=0.6.1   # local TTS; only needed for podcast.tts_engine: kokoro
