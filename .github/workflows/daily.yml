@@ -73,6 +73,13 @@ jobs:
           # Empty secrets arrive as empty strings; fall back to Gmail defaults.
           export SMTP_HOST="${SMTP_HOST:-smtp.gmail.com}" SMTP_PORT="${SMTP_PORT:-465}"
           unset ANTHROPIC_API_KEY   # an API key would override the subscription
+          # Tokens pasted from a terminal often pick up line breaks; the token itself has none.
+          CLAUDE_CODE_OAUTH_TOKEN="$(printf '%s' "$CLAUDE_CODE_OAUTH_TOKEN" | tr -d '[:space:]')"
+          export CLAUDE_CODE_OAUTH_TOKEN
+          if [ -z "$CLAUDE_CODE_OAUTH_TOKEN" ]; then
+            echo "::error title=Missing secret::CLAUDE_CODE_OAUTH_TOKEN is not set"; exit 1
+          fi
+          echo "Claude token: ${#CLAUDE_CODE_OAUTH_TOKEN} characters, starts with ${CLAUDE_CODE_OAUTH_TOKEN:0:12}"
           claude --version
           python run.py ${{ (github.event_name == 'workflow_dispatch' && inputs.force) && '--force' || '' }}
 
