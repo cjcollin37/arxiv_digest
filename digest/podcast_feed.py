@@ -60,6 +60,12 @@ def update_site(site: Path, feed_cfg: dict, author: str, mp3: Path, day: date,
       <itunes:explicit>false</itunes:explicit>
     </item>""")
     cover = feed_cfg.get("cover_url")
+    cover_file = feed_cfg.get("cover_file")
+    if cover_file and not cover:
+        src = site.parent / cover_file          # path relative to the repo root
+        if src.exists():
+            shutil.copy(src, site / src.name)
+            cover = f"{base}/{src.name}"
     cover_tag = f'\n    <itunes:image href="{escape(cover)}"/>' if cover else ""
     (site / "feed.xml").write_text(f"""<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
