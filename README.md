@@ -69,7 +69,7 @@ Open the **Actions** tab, click **Daily arXiv digest** on the left (approve enab
 
 If it fails, open the run: the first step reports how many characters each secret has (never the values), and a red box at the top gives the reason.
 
-After that it runs every weekday at 11:30 UTC (5:30 am Chicago in winter).
+After that it runs every weekday at 11:17 UTC (5:17 am Chicago in winter), with a backup at 13:43 UTC in case GitHub skips the first one.
 
 ### 8. Optional: get the podcast in Apple Podcasts / Overcast
 After the first successful run:

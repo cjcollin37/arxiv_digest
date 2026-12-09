@@ -2,9 +2,12 @@ name: Daily arXiv digest
 
 on:
   schedule:
-    # 11:30 UTC = 5:30 am Chicago in winter, 6:30 am in summer.
     # arXiv announces Sunday-Thursday evenings, so this runs Monday-Friday.
-    - cron: "30 11 * * 1-5"
+    # GitHub sometimes delays or drops scheduled runs (especially at :00/:30), so
+    # there is an off-peak main slot plus a backup that only runs if the main one
+    # didn't succeed today.
+    - cron: "17 11 * * 1-5"   # 5:17 am Chicago in winter, 6:17 am in summer
+    - cron: "43 13 * * 1-5"   # backup, 7:43 am Chicago in winter
   workflow_dispatch:
     inputs:
       force:
@@ -14,13 +17,36 @@ on:
 
 permissions:
   contents: write   # lets the job publish the podcast feed to the gh-pages branch
+  actions: read     # lets the backup run see whether today's run already succeeded
 
 concurrency:
   group: arxiv-digest
   cancel-in-progress: false
 
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      skip: ${{ steps.done.outputs.skip }}
+    steps:
+      - id: done
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          skip=false
+          if [ "${{ github.event_name }}" = schedule ]; then
+            n=$(gh run list -R "$GITHUB_REPOSITORY" --workflow daily.yml --status success \
+                  --created ">=$(date -u +%F)" --json databaseId --jq length)
+            if [ "${n:-0}" -gt 0 ]; then
+              skip=true
+              echo "::notice title=Already sent::Today's digest already ran successfully; skipping."
+            fi
+          fi
+          echo "skip=$skip" >> "$GITHUB_OUTPUT"
+
   digest:
+    needs: check
+    if: needs.check.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
