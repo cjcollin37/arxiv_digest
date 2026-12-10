@@ -17,19 +17,17 @@ profile:
     - "Magma oceans: magma ocean evolution, interior-atmosphere exchange, outgassing, volatile partitioning and redox, crystallization, lava worlds"
     - "Sub-Neptunes, super-Earths and rocky exoplanets: evolution, interiors, envelopes, the radius valley and mass-radius demographics"
     - "Metastable helium (He I 10830 Angstrom) observations and modeling, for planets of any size including giants"
+    - "Astrobiology in any setting: biosignatures and life detection, habitability, and origins of life and prebiotic chemistry, whether the target is an exoplanet, Mars, Venus, an icy moon, or the early Earth"
 
   # Scored 7-8: directly useful, read most of these.
   strong_topics:
     - "Transmission spectroscopy of small planets in the UV, visible and infrared (JWST, HST, ground-based high resolution), including stellar contamination of transit spectra"
     - "Atmospheres of rocky planets: secondary atmospheres, atmospheric retention around M dwarfs, thermal emission or eclipse tests for atmospheres"
-    - "Biosignatures and the habitability of terrestrial exoplanets"
     - "Formation and early evolution of small planets, including primordial envelope accretion and loss"
     - "Other escape tracers: Lyman-alpha, H-alpha, metal lines, escaping tails"
 
   # Scored 5-6: worth a skim.
   adjacent_topics:
-    - "Origins of life and prebiotic chemistry in a planetary context"
-    - "Astrobiology more broadly"
     - "High-energy (XUV) output, flares and activity of planet host stars, as they bear on escape or habitability"
     - "Atmospheric evolution of early Earth, Venus and Mars as analogs for rocky exoplanets"
     - "Instruments, surveys and techniques for characterizing small planets"
@@ -37,8 +35,13 @@ profile:
   # Pushed down to 0-4 unless they clearly touch the topics above.
   deprioritize:
     - "Hot Jupiter retrievals and giant-planet atmospheres with no escape or small-planet relevance"
-    - "Solar System small bodies, comets, meteoritics, debris disks"
+    - "Solar System small bodies, comets, meteoritics, debris disks (unless the paper is about astrobiology, e.g. prebiotic organics or habitability)"
     - "Star and galaxy formation, cosmology"
+
+  # Papers whose main subject is one of these are always featured (flagged
+  # "priority topic", with a full-text summary), whatever their score.
+  always_feature:
+    - "Astrobiology: biosignatures, life detection, habitability, origins of life, prebiotic chemistry (exoplanets or Solar System bodies such as Mars, Venus, Europa, Enceladus, Titan, or the early Earth)"
 
   # Papers by these people are always featured (and flagged), whatever their score.
   # Matching uses surname plus first initial, so "D. Charbonneau" matches but
@@ -64,10 +67,18 @@ arxiv:
   contact_email: ""
 
 selection:
-  featured_min_score: 7   # full summary in the email, and a podcast segment
+  featured_min_score: 7   # read in full: detailed summary in the email, and a podcast segment
   max_featured: 10
   also_min_score: 5       # one line each under "Also worth a look"
   max_also: 10
+
+# Featured papers are read in full: arXiv's HTML version when it exists, else the
+# PDF. References and acknowledgments are dropped; papers longer than max_chars
+# keep their opening sections and their conclusions.
+fulltext:
+  enabled: true
+  max_chars: 100000   # per paper, about 25k tokens
+  workers: 3          # papers read in parallel
 
 # Run through the Claude Code CLI (`claude -p`) on your Claude subscription,
 # not the paid API. Any model name or alias the CLI accepts works here.

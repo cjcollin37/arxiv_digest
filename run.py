@@ -19,7 +19,7 @@ from zoneinfo import ZoneInfo
 
 import yaml
 
-from digest import emailer, llm, podcast_feed, tts
+from digest import emailer, fulltext, llm, podcast_feed, tts
 from digest.arxiv_feed import fetch_papers, mark_watched
 
 log = logging.getLogger("digest")
@@ -65,8 +65,8 @@ def main() -> int:
 
     featured = [p for p in papers if p.score >= sel["featured_min_score"]][: sel["max_featured"]]
     featured_ids = {p.id for p in featured}
-    for p in papers:  # watched authors are always featured
-        if p.watched and p.id not in featured_ids:
+    for p in papers:  # watched authors and always-feature topics are always featured
+        if (p.watched or p.priority) and p.id not in featured_ids:
             featured.append(p)
             featured_ids.add(p.id)
     featured.sort(key=lambda p: (-p.score, p.id))
@@ -74,8 +74,21 @@ def main() -> int:
             and p.score >= sel["also_min_score"]][: sel["max_also"]]
     log.info("Featured %d, also-worth-a-look %d", len(featured), len(also))
 
-    # 3. Write the digest ------------------------------------------------------
+    # 3. Read the featured papers in full, then write the digest --------------
     if featured:
+        ft = cfg.get("fulltext", {})
+        texts: dict = {}
+        if ft.get("enabled", True):
+            for p in featured:
+                try:
+                    texts[p.id] = fulltext.fetch(p.id, contact, int(ft.get("max_chars", 100_000)))
+                except Exception as e:
+                    log.warning("%s: full-text fetch failed: %s", p.id, e)
+                    texts[p.id] = None
+                got = texts[p.id]
+                log.info("%s: %s", p.id, f"{got.source}, {len(got.text):,} of {got.chars:,} chars"
+                         if got else "no full text; will use the abstract")
+        llm.read_papers(featured, texts, prof, cfg["models"]["writer"], workers=int(ft.get("workers", 3)))
         digest = llm.write_digest(featured, prof, cfg["models"]["writer"])
     else:
         digest = {"headline": "A quiet day for your topics",
@@ -116,10 +129,13 @@ def main() -> int:
     (out / "digest.html").write_text(html)
     (out / "digest.json").write_text(json.dumps({
         "date": day.isoformat(), **digest,
-        "featured": [{"id": p.id, "title": p.title, "score": p.score, "summary": p.summary,
-                      "why": p.why, "watched": p.watched} for p in featured],
+        "featured": [{"id": p.id, "title": p.title, "score": p.score, "priority": p.priority,
+                      "source": p.fulltext_source, "summary": p.summary, "key_results": p.key_results,
+                      "methods": p.methods, "caveats": p.caveats, "why": p.why, "hook": p.hook,
+                      "watched": p.watched} for p in featured],
         "also": [{"id": p.id, "title": p.title, "score": p.score, "reason": p.reason} for p in also],
-        "all_scores": [{"id": p.id, "score": p.score, "reason": p.reason} for p in papers],
+        "all_scores": [{"id": p.id, "score": p.score, "priority": p.priority, "reason": p.reason}
+                       for p in papers],
     }, indent=2, ensure_ascii=False))
 
     n = len(featured)

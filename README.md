@@ -7,8 +7,12 @@ arXiv RSS (astro-ph.EP, .SR, .IM, physics.geo-ph)
    │  ~150–250 new + cross-listed papers/day
    ▼
 claude -p (Haiku) ── scores every abstract 0–10 against config.yaml
+   ▼                  (top scorers, watched authors and always-feature topics are featured)
+arXiv HTML or PDF ── full text of each featured paper
    ▼
-claude -p (Sonnet) ── writes summaries + "why it matters for you" + podcast script
+claude -p (Sonnet) ── reads each featured paper in full: summary, key results,
+   ▼                  methods, caveats, "why it matters for you"
+claude -p (Sonnet) ── headline + podcast script, written from those notes
    ▼
 Kokoro TTS (local, free) ── two voices → MP3      [or Gemini TTS, optional]
    ▼
@@ -17,7 +21,9 @@ Email (MP3 attached)  +  optional private podcast feed on GitHub Pages
 
 **Cost: $0 beyond your existing subscriptions.** Claude runs through the Claude Code CLI (`claude -p`) on your Claude subscription, using a token from `claude setup-token`, not on paid API credits. The audio is made by Kokoro-82M, an open-source voice model that runs on the GitHub runner's CPU. GitHub Actions is free for this, including on a private repo (a run takes ~10–15 of the 2,000 free minutes a month).
 
-Each run uses your Claude plan's usage like any Claude Code session. That's 5–6 Haiku calls to score abstracts plus 2 Sonnet calls to write. It's small, but check your usage page after the first few days.
+Each run uses your Claude plan's usage like any Claude Code session: 5–6 Haiku calls to score abstracts, one Sonnet call per featured paper to read it in full (up to ~25k tokens each, usually 2–6 papers a day), and 2 short Sonnet calls to write. Check your usage page after the first few days; `fulltext.max_chars` and `selection.max_featured` are the knobs that matter.
+
+**What is read in full:** papers are *picked* from their abstracts (reading 150+ full papers a day would be far too much), but every featured paper is *summarized from its full text*: arXiv's HTML version when there is one, otherwise the PDF. References and acknowledgments are dropped, and very long papers keep their opening sections and conclusions. The email marks each paper "read in full", or "abstract only" in the rare case neither version could be read.
 
 ---
 
@@ -121,13 +127,15 @@ To switch, set `podcast.tts_engine: gemini` and add the `GEMINI_API_KEY` secret.
 |---|---|
 | See more or fewer papers | `selection.featured_min_score` / `max_featured` |
 | Track a collaborator or competitor | add them to `profile.watch_authors` (their papers are always featured) |
+| Never miss a topic | add it to `profile.always_feature` (any paper whose main subject it is gets featured, flagged "priority topic") |
+| Read less (or more) of each paper | `fulltext.max_chars` (default 100,000 characters, about 25k tokens) |
 | Scan more listings | add to `arxiv.categories` (e.g. `physics.ao-ph`, `physics.chem-ph`) |
 | Longer or shorter audio | `podcast.target_minutes` |
 | Faster or slower speech (Kokoro) | `podcast.kokoro_speed` |
 | Different voices | `podcast.hosts[].kokoro_voice` / `gemini_voice` |
 | Email only | `podcast.enabled: false` |
 
-To see *why* something was or wasn't picked, download the run artifact and open `digest.json`. It lists every paper's score and one-line reason. If papers you care about keep scoring low, add a more specific line to the right tier in `profile`.
+To see *why* something was or wasn't picked, download the run artifact and open `digest.json`. It lists every paper's score, priority flag and one-line reason, plus the full notes for each featured paper. If papers you care about keep scoring low, add a more specific line to the right tier in `profile`.
 
 ## Running locally
 
@@ -140,7 +148,7 @@ python -m venv .venv && .venv/bin/pip install -r requirements.txt   # also needs
 ## Troubleshooting
 
 - **"Claude Code is not logged in" / 401 in the log:** the `CLAUDE_CODE_OAUTH_TOKEN` secret is missing or expired. Run `claude setup-token` again.
-- **Usage-limit errors:** the run hit your plan's usage limits (for example, after a heavy day of interactive use). It retries a few times and then fails without sending. Lower `max_featured` or `target_minutes`, or switch `models.writer` to Haiku.
+- **Usage-limit errors:** the run hit your plan's usage limits (for example, after a heavy day of interactive use). It retries a few times and then fails without sending. Lower `max_featured`, `fulltext.max_chars` or `target_minutes`, or switch `models.writer` to Haiku.
 - **No email on a weekday:** arXiv doesn't announce on some holidays. The log will say the feed is stale, and nothing is sent.
 - **Gmail login error:** you need an app password (step 3), not your account password.
 - **Audio failed but email arrived:** the email says so, and the run log shows the TTS error. The digest is never held back by audio problems.
@@ -154,6 +162,7 @@ run.py                     orchestration and CLI flags
 config.yaml                your profile, categories, thresholds, voices
 digest/arxiv_feed.py       RSS fetch, parsing, de-duplication, watched-author matching
 digest/llm.py              Claude prompts, structured-output schemas, the `claude -p` wrapper
+digest/fulltext.py         full text from arXiv HTML (or PDF), cleaned and trimmed
 digest/tts.py              Kokoro (local) and Gemini TTS, WAV joining, MP3 encoding
 digest/emailer.py          HTML/text email and SMTP
 digest/podcast_feed.py     RSS podcast feed and episode pruning

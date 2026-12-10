@@ -1,4 +1,6 @@
 requests>=2.31
 PyYAML>=6.0
 numpy>=1.26
-kokoro-onnx>=0.6.1   # local TTS; only needed for podcast.tts_engine: kokoro
+beautifulsoup4>=4.12   # full text from arXiv's HTML versions
+pypdf>=5.0             # full text from PDFs when there is no HTML version
+kokoro-onnx>=0.6.1     # local TTS; only needed for podcast.tts_engine: kokoro

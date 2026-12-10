@@ -33,8 +33,15 @@ class Paper:
     score: int = 0
     reason: str = ""
     watched: list[str] = field(default_factory=list)
+    priority: bool = False          # main subject is an always-feature topic
+    # Notes from reading the paper (full text, or abstract when that's all there is)
     summary: str = ""
+    key_results: list[str] = field(default_factory=list)
+    methods: str = ""
+    caveats: list[str] = field(default_factory=list)
     why: str = ""
+    hook: str = ""
+    fulltext_source: str = ""       # "arXiv HTML", "PDF", "abstract", or "" if not read
 
     @property
     def title(self) -> str:

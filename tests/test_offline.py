@@ -5,7 +5,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from digest import arxiv_feed, llm, tts  # noqa: E402
+from digest import arxiv_feed, fulltext, llm, tts  # noqa: E402
 import run  # noqa: E402
 
 FEED = (ROOT / "tests" / "sample_feed.xml").read_text()
@@ -15,17 +15,36 @@ def fake_get(url, contact, tries=4):
     return FEED  # same feed for every category, exercises de-duplication
 
 
+NO_FULLTEXT = "2612.01002"      # pretend this paper has neither HTML nor a readable PDF
+PRIORITY = "2612.01003"         # low score, but an always-feature topic
+READ_PROMPTS = {}
+
+
+def fake_fetch(paper_id, contact="", max_chars=100_000):
+    if paper_id == NO_FULLTEXT:
+        return None
+    return fulltext.FullText(f"FULL TEXT OF {paper_id}. " + "Body. " * 500, "arXiv HTML", 5000)
+
+
 def fake_json_call(model, system, user, schema, max_tokens, effort):
     props = schema["properties"]
+    ids = [l.split('"')[1] for l in user.splitlines() if l.startswith("<paper id=")]
     if "scores" in props:
-        ids = [l.split('"')[1] for l in user.splitlines() if l.startswith("<paper id=")]
-        table = {"2612.01001": 10, "2612.01002": 9, "2612.01004": 8, "2612.01003": 1}
-        return {"scores": [{"id": i, "score": table.get(i, 3), "reason": f"reason for {i}"} for i in ids]}
+        assert "Always-feature topics" in system and "Astrobiology" in system
+        table = {"2612.01001": 10, "2612.01002": 9, "2612.01004": 8, "2612.01003": 3}
+        return {"scores": [{"id": i, "score": table.get(i, 3), "reason": f"reason for {i}",
+                            "priority": i == PRIORITY} for i in ids]}
+    if "key_results" in props:
+        READ_PROMPTS[ids[0]] = user
+        return {"summary": f"Summary {ids[0]}.", "key_results": [f"Result A {ids[0]}", "Result B"],
+                "methods": "Methods text.", "caveats": ["Caveat one."], "why_it_matters": f"Why {ids[0]}.",
+                "discussion_hook": "Hook?"}
     if "headline" in props:
-        ids = [l.split('"')[1] for l in user.splitlines() if l.startswith("<paper id=")]
-        return {"headline": "Helium escape and magma-ocean redox", "overview": "Two core papers today.",
-                "papers": [{"id": i, "summary": f"Summary {i}.", "why_it_matters": f"Why {i}."} for i in ids]}
+        assert "papers" not in props
+        assert "<notes" in user and "Result A" in user        # overview is written from the notes
+        return {"headline": "Helium escape and magma-ocean redox", "overview": "Two core papers today."}
     if "segments" in props:
+        assert "<notes" in user                                # podcast is written from the notes
         names = props["segments"]["items"]["properties"]["turns"]["items"]["properties"]["speaker"]["enum"]
         seg = lambda t: {"title": t, "turns": [
             {"speaker": names[0].upper(), "text": "Hello there <short pause> " * 3, "style": ""},
@@ -106,6 +125,46 @@ def test_gemini_engine():
     out.unlink()
 
 
+LATEXML = """<html><body><article class="ltx_document">
+<h1 class="ltx_title ltx_title_document">A title</h1><div class="ltx_authors">Some One</div>
+<div class="ltx_abstract"><h6 class="ltx_title ltx_title_abstract">Abstract</h6>
+<p class="ltx_p">We find <math alttext="M_{p}=5M_{\\oplus}"><mi>junk</mi></math> planets.</p></div>
+<section class="ltx_section"><h2 class="ltx_title ltx_title_section">1 Introduction</h2>
+<div class="ltx_para"><p class="ltx_p">Intro text<span class="ltx_note ltx_role_footnote">footnote junk</span> here.</p></div>
+<section class="ltx_subsection"><h3 class="ltx_title ltx_title_subsection">1.1 Sub</h3>
+<div class="ltx_para"><p class="ltx_p">Sub text.</p></div></section>
+<figure class="ltx_figure"><img src="x.png"/><figcaption class="ltx_caption">Figure 1: A caption.</figcaption></figure>
+<figure class="ltx_table"><figcaption class="ltx_caption">Table 1: Params.</figcaption>
+<table class="ltx_tabular"><tr><td>a</td><td>1</td></tr><tr><td>b</td><td>2</td></tr></table></figure>
+</section>
+<section class="ltx_section"><h2 class="ltx_title ltx_title_section">5 Conclusions</h2>
+<div class="ltx_para"><p class="ltx_p">Concluding text.</p></div></section>
+<section class="ltx_section"><h2 class="ltx_title ltx_title_section">Acknowledgements</h2><p class="ltx_p">Thanks all.</p></section>
+<div class="ltx_acknowledgements">We thank NASA.</div>
+<section class="ltx_appendix"><h2 class="ltx_title ltx_title_appendix">Appendix A Details</h2>
+<div class="ltx_para"><p class="ltx_p">Appendix text.</p></div></section>
+<section class="ltx_bibliography"><h2 class="ltx_title ltx_title_bibliography">References</h2>
+<ul><li class="ltx_bibitem">Ref 1</li></ul></section>
+</article></body></html>"""
+
+
+def test_fulltext_extraction():
+    blocks = fulltext.html_blocks(LATEXML)
+    assert [b.title for b in blocks] == ["Abstract", "1 Introduction", "5 Conclusions", "Appendix A Details"]
+    text, _ = fulltext.assemble(blocks, 100_000)
+    assert "$M_{p}=5M_{\\oplus}$" in text and "junk" not in text          # math kept as LaTeX
+    assert "### 1.1 Sub" in text and "[Figure 1: A caption.]" in text and "a | 1" in text
+    for gone in ("footnote junk", "Thanks all", "We thank NASA", "Ref 1", "Some One"):
+        assert gone not in text, gone
+    assert "Appendix text." in text                                        # room left: appendix kept
+    short, _ = fulltext.assemble(blocks, 140)                              # too long: start + conclusions
+    assert fulltext.OMITTED.strip() in short and "Concluding text." in short and "Appendix" not in short
+
+    plain = "Intro about plan-\nets.\n" + "Body text. " * 200 + "\nREFERENCES\nRef A 2020\nRef B 2021"
+    trimmed, total = fulltext.trim_plain(plain, 100_000)
+    assert "planets" in trimmed and "Ref A" not in trimmed and total > len(trimmed)
+
+
 def test_parse():
     ps = arxiv_feed.parse_feed(FEED, "astro-ph.EP")
     assert len(ps) == 5
@@ -125,6 +184,7 @@ def test_pipeline(tmp_path=None):
     with mock.patch.object(arxiv_feed, "_get", fake_get), \
          mock.patch("digest.arxiv_feed.time.sleep"), \
          mock.patch.object(llm, "_json_call", fake_json_call), \
+         mock.patch.object(fulltext, "fetch", fake_fetch), \
          mock.patch.object(tts, "_kokoro_model", lambda: kokoro), \
          mock.patch.object(sys, "argv", ["run.py", "--dry-run", "--force"]):
         assert run.main() == 0
@@ -132,11 +192,18 @@ def test_pipeline(tmp_path=None):
     out = ROOT / "output"
     d = json.loads((out / "digest.json").read_text())
     ids = [f["id"] for f in d["featured"]]
-    assert ids == ["2612.01001", "2612.01002", "2612.01004"], ids
+    assert ids == ["2612.01001", "2612.01002", "2612.01004", PRIORITY], ids   # priority joins despite 3/10
+    src = {f["id"]: f["source"] for f in d["featured"]}
+    assert src[NO_FULLTEXT] == "abstract" and src["2612.01001"] == "arXiv HTML", src
+    assert "FULL TEXT OF 2612.01001" in READ_PROMPTS["2612.01001"]           # Claude got the full text
+    assert "<abstract>" in READ_PROMPTS[NO_FULLTEXT] and "FULL TEXT" not in READ_PROMPTS[NO_FULLTEXT]
+    assert all(f["key_results"] and f["caveats"] for f in d["featured"])
     assert all(s["id"] != "2611.09999" for s in d["all_scores"])  # replacement excluded
     assert len(d["all_scores"]) == 4                               # de-duplicated
     html = (out / "digest.html").read_text()
     assert "watched: David Charbonneau" in html and "attached" in html
+    assert "priority topic" in html and "Key results" in html and "Caveats:" in html
+    assert "read in full" in html and "abstract only: full text unavailable" in html
     mp3s = list(out.glob("*.mp3"))
     assert mp3s and mp3s[0].stat().st_size > 10_000
     print("pipeline ok:", ids, mp3s[0].name, mp3s[0].stat().st_size, "bytes")
@@ -144,6 +211,7 @@ def test_pipeline(tmp_path=None):
 
 if __name__ == "__main__":
     test_parse(); print("parse ok")
+    test_fulltext_extraction(); print("full-text extraction ok")
     test_json_call(); print("claude -p wrapper ok")
     test_json_call_auth_fails_fast(); print("auth fail-fast ok")
     test_gemini_engine(); print("gemini engine ok")

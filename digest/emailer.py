@@ -33,16 +33,34 @@ def render_html(day: date, digest: dict, featured: list[Paper], also: list[Paper
                 audio_note: str | None) -> str:
     cards = []
     for p in featured:
-        badge = (f'<span style="background:#fde68a;color:#78350f;border-radius:4px;padding:1px 6px;'
-                 f'font-size:12px;margin-left:6px;">watched: {escape(", ".join(p.watched))}</span>'
-                 if p.watched else "")
+        badges = ""
+        if p.priority:
+            badges += ('<span style="background:#dcfce7;color:#14532d;border-radius:4px;padding:1px 6px;'
+                       'font-size:12px;margin-left:6px;">priority topic</span>')
+        if p.watched:
+            badges += (f'<span style="background:#fde68a;color:#78350f;border-radius:4px;padding:1px 6px;'
+                       f'font-size:12px;margin-left:6px;">watched: {escape(", ".join(p.watched))}</span>')
+        results = ""
+        if p.key_results:
+            items = "".join(f'<li style="margin-bottom:3px;">{escape(r)}</li>' for r in p.key_results)
+            results = (f'<div style="font-size:14px;line-height:1.5;margin-top:8px;"><b>Key results</b>'
+                       f'<ul style="margin:4px 0 0;padding-left:20px;">{items}</ul></div>')
+        methods = (f'<div style="font-size:14px;line-height:1.5;margin-top:6px;"><b>Methods:</b> {escape(p.methods)}</div>'
+                   if p.methods else "")
+        caveats = ""
+        if p.caveats:
+            caveats = (f'<div style="font-size:14px;line-height:1.5;margin-top:6px;color:#7c2d12;"><b>Caveats:</b> '
+                       f'{escape(" ".join(p.caveats))}</div>')
+        source = {"arXiv HTML": "read in full", "PDF": "read in full (PDF)",
+                  "abstract": "abstract only: full text unavailable"}.get(p.fulltext_source, "abstract only")
         cards.append(f"""
-<div style="border-left:3px solid #2563eb;padding:4px 0 4px 14px;margin:0 0 22px 0;">
+<div style="border-left:3px solid #2563eb;padding:4px 0 4px 14px;margin:0 0 26px 0;">
   <div style="font-size:16px;font-weight:600;line-height:1.35;">
-    <a href="{p.abs_url}" style="color:#1d4ed8;text-decoration:none;">{escape(p.title)}</a>{badge}
+    <a href="{p.abs_url}" style="color:#1d4ed8;text-decoration:none;">{escape(p.title)}</a>{badges}
   </div>
-  <div style="font-size:13px;color:#555;margin:4px 0 8px;">{_authors_html(p)} · {escape(p.primary_category)} · relevance {p.score}/10</div>
-  <div style="font-size:14px;line-height:1.5;">{escape(p.summary or p.abstract[:600])}</div>
+  <div style="font-size:13px;color:#555;margin:4px 0 8px;">{_authors_html(p)} · {escape(p.primary_category)} · relevance {p.score}/10 · {source}</div>
+  <div style="font-size:14px;line-height:1.5;">{escape(p.summary or p.abstract)}</div>
+  {results}{methods}{caveats}
   <div style="font-size:14px;line-height:1.5;margin-top:6px;color:#14532d;"><b>For you:</b> {escape(p.why or p.reason)}</div>
   <div style="font-size:13px;margin-top:6px;"><a href="{p.abs_url}">abstract</a> · <a href="{p.pdf_url}">PDF</a></div>
 </div>""")
@@ -74,7 +92,7 @@ def render_html(day: date, digest: dict, featured: list[Paper], also: list[Paper
   {also_html}
   <hr style="border:none;border-top:1px solid #e5e7eb;margin:24px 0 10px;">
   <div style="font-size:12px;color:#6b7280;">Scanned {stats['scanned']} new papers in {escape(', '.join(stats['categories']))}.
-  Summaries are AI-generated from abstracts; check the paper before citing.</div>
+  Featured papers are AI-summarized from their full text (or the abstract where marked); papers are picked from their abstracts. Check the paper before citing.</div>
 </div></body></html>"""
 
 
@@ -85,9 +103,17 @@ def render_text(day: date, digest: dict, featured: list[Paper], also: list[Paper
     if episode_url:
         lines += [f"Listen: {episode_url}", ""]
     for p in featured:
-        watched = f"  [watched: {', '.join(p.watched)}]" if p.watched else ""
-        lines += [f"* {p.title}{watched}", f"  {p.short_authors()}  ({p.score}/10)",
-                  f"  {p.summary}", f"  For you: {p.why or p.reason}", f"  {p.abs_url}", ""]
+        tags = (" [priority topic]" if p.priority else "") + (f" [watched: {', '.join(p.watched)}]" if p.watched else "")
+        source = "full text" if p.fulltext_source in ("arXiv HTML", "PDF") else "abstract only"
+        lines += [f"* {p.title}{tags}", f"  {p.short_authors()}  ({p.score}/10, {source})", "",
+                  f"  {p.summary or p.abstract}"]
+        if p.key_results:
+            lines += ["", "  Key results:"] + [f"   - {r}" for r in p.key_results]
+        if p.methods:
+            lines += ["", f"  Methods: {p.methods}"]
+        if p.caveats:
+            lines += [f"  Caveats: {' '.join(p.caveats)}"]
+        lines += [f"  For you: {p.why or p.reason}", f"  {p.abs_url}", ""]
     if also:
         lines += ["Also worth a look:"] + [f"- {p.title} {p.abs_url}" for p in also]
     return "\n".join(lines)
