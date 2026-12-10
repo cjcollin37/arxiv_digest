@@ -69,7 +69,7 @@ Open the **Actions** tab, click **Daily arXiv digest** on the left (approve enab
 
 If it fails, open the run: the first step reports how many characters each secret has (never the values), and a red box at the top gives the reason.
 
-After that it runs every weekday at 11:17 UTC (5:17 am Chicago in winter), with a backup at 13:43 UTC in case GitHub skips the first one.
+To make it run by itself every weekday morning, set up the morning trigger (step 9). GitHub's built-in schedule is also in the workflow, but it is unreliable: it can be late, skip days, or never fire at all.
 
 ### 8. Optional: get the podcast in Apple Podcasts / Overcast
 After the first successful run:
@@ -78,6 +78,29 @@ After the first successful run:
 3. **Apple Podcasts:** Library → ⋯ → *Follow a Show by URL*. **Overcast / Pocket Casts:** Add podcast → paste the URL.
 
 The feed is unlisted (marked so directories won't index it), but anyone with the URL can listen. Change the show name in `podcast.feed.title` and the artwork in `assets/` (see `assets/make_cover.py`).
+
+### 9. Morning trigger (recommended)
+A free external timer starts the workflow each weekday morning. It uses the same API as the **Run workflow** button, so it doesn't depend on GitHub's scheduler. If something has already sent today's digest, the run stops early, so you never get two.
+
+**a. Make a GitHub token that can only start this workflow.** Go to <https://github.com/settings/personal-access-tokens/new>:
+- Token name: `arxiv digest trigger`. Expiration: the longest option offered (note the date).
+- Repository access: **Only select repositories** → your digest repo.
+- Permissions → Repository permissions → **Actions: Read and write**. Leave everything else at "No access".
+- **Generate token** and copy it (starts with `github_pat_`).
+
+**b. Create the timer.** Sign up free at <https://cron-job.org>, then **Create cronjob**:
+- **URL:** `https://api.github.com/repos/<github-username>/<repo-name>/actions/workflows/daily.yml/dispatches`
+- **Schedule:** custom, Monday–Friday at 5:20 am, time zone your own (e.g. `America/Chicago`), so it stays at 5:20 through daylight saving changes.
+- **Advanced** tab:
+  - Request method: **POST**
+  - Headers (one per line):
+    - `Accept: application/vnd.github+json`
+    - `Authorization: Bearer github_pat_...` (your token)
+    - `Content-Type: application/json`
+  - Request body: `{"ref":"main","inputs":{"force":"false","automated":"true"}}`
+- Save, then press **Test run**. A `204` response means GitHub accepted it: a run appears in the Actions tab and the digest arrives a few minutes later. `401` means a wrong or expired token; `404` means a wrong URL, or a token without access to this repo.
+
+When the token expires, make a new one and paste it into the cron-job.org header.
 
 ---
 
@@ -121,7 +144,7 @@ python -m venv .venv && .venv/bin/pip install -r requirements.txt   # also needs
 - **No email on a weekday:** arXiv doesn't announce on some holidays. The log will say the feed is stale, and nothing is sent.
 - **Gmail login error:** you need an app password (step 3), not your account password.
 - **Audio failed but email arrived:** the email says so, and the run log shows the TTS error. The digest is never held back by audio problems.
-- **Workflow stopped running:** GitHub disables scheduled workflows in repositories with no activity for 60 days and emails you first. Re-enable it from the Actions tab with one click.
+- **No email in the morning, no run in the Actions tab:** the trigger didn't fire. Check the cron-job.org job's history (it shows each call's response code) and whether the GitHub token has expired.
 - **Model names change:** models are set in `config.yaml` (`models.*`), so updating is a one-line edit. Aliases like `haiku` and `sonnet` also work.
 
 ## Files

@@ -1,23 +1,28 @@
 name: Daily arXiv digest
 
 on:
+  # The reliable morning trigger is an external timer (cron-job.org) that calls the
+  # workflow_dispatch API with automated=true; see README, "Morning trigger".
+  # GitHub's own scheduler is kept as a fallback, but it can delay or drop runs
+  # (in this repo it never fired at all). arXiv announces Sunday-Thursday
+  # evenings, so everything runs Monday-Friday.
   schedule:
-    # arXiv announces Sunday-Thursday evenings, so this runs Monday-Friday.
-    # GitHub sometimes delays or drops scheduled runs (especially at :00/:30), so
-    # there is an off-peak main slot plus a backup that only runs if the main one
-    # didn't succeed today.
     - cron: "17 11 * * 1-5"   # 5:17 am Chicago in winter, 6:17 am in summer
-    - cron: "43 13 * * 1-5"   # backup, 7:43 am Chicago in winter
+    - cron: "43 13 * * 1-5"   # 7:43 am Chicago in winter
   workflow_dispatch:
     inputs:
       force:
         description: "Run even if today's arXiv feed looks stale (use for testing)"
         type: boolean
         default: true
+      automated:
+        description: "Set by the external timer: skip if today's digest already went out"
+        type: boolean
+        default: false
 
 permissions:
   contents: write   # lets the job publish the podcast feed to the gh-pages branch
-  actions: read     # lets the backup run see whether today's run already succeeded
+  actions: read     # lets automated runs see whether today's digest already went out
 
 concurrency:
   group: arxiv-digest
@@ -34,7 +39,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           skip=false
-          if [ "${{ github.event_name }}" = schedule ]; then
+          # Automated triggers (GitHub's schedule or the external timer) never send twice a day.
+          # Runs are serialized by the concurrency group, so a second trigger waits and then skips.
+          if [ "${{ github.event_name }}" = schedule ] || [ "${{ inputs.automated }}" = true ]; then
             n=$(gh run list -R "$GITHUB_REPOSITORY" --workflow daily.yml --status success \
                   --created ">=$(date -u +%F)" --json databaseId --jq length)
             if [ "${n:-0}" -gt 0 ]; then
@@ -126,7 +133,7 @@ jobs:
           fi
           echo "Claude token: ${#CLAUDE_CODE_OAUTH_TOKEN} characters, starts with ${CLAUDE_CODE_OAUTH_TOKEN:0:12}"
           claude --version
-          python run.py ${{ (github.event_name == 'workflow_dispatch' && inputs.force) && '--force' || '' }}
+          python run.py ${{ (github.event_name == 'workflow_dispatch' && (inputs.force == true || inputs.force == 'true')) && '--force' || '' }}
 
       - name: Publish podcast feed
         if: hashFiles('site/feed.xml') != ''
