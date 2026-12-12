@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
+  <channel>
+    <title>arXiv Daily Digest</title>
+    <link>https://cjcollin37.github.io/arxiv_digest/</link>
+    <description>A personal, AI-generated daily briefing on new arXiv papers for Collin Cherubim.</description>
+    <language>en-us</language>
+    <itunes:author>Collin Cherubim</itunes:author>
+    <itunes:explicit>false</itunes:explicit>
+    <itunes:block>Yes</itunes:block>
+    <itunes:image href="https://cjcollin37.github.io/arxiv_digest/cover.jpg"/>
+    <item>
+      <title>Dec 11: WASP-107 b's inflated radius via tidal rejuvenation; Europa CO2 spectra remain ambiguous</title>
+      <description>• Tidal Rejuvenation: Recent High-Eccentricity Migration as the Origin of WASP-107 b's Inflated Radius Today (Christopher Monaghan et al.): https://arxiv.org/abs/2612.15650
+• Quantifying Geological and Environmental Associations in Europa's Near-Infrared Spectrum (Gideon Yoffe et al.): https://arxiv.org/abs/2612.15726</description>
+      <enclosure url="https://cjcollin37.github.io/arxiv_digest/episodes/2026-12-11.mp3" length="3223789" type="audio/mpeg"/>
+      <guid isPermaLink="false">arxiv-digest-2026-12-11</guid>
+      <pubDate>Fri, 11 Dec 2026 11:00:00 +0000</pubDate>
+      <itunes:duration>0:06:43</itunes:duration>
+      <itunes:explicit>false</itunes:explicit>
+    </item>
+    <item>
+      <title>Dec 10: Mass loss shaping small-planet sizes, from TESS demographics to Orion exomoons</title>
+      <description>• TESS Reveals the Scaling Between Planet Size and Stellar Mass at the Extremes of the Main Sequence (Dana Clarice Yaptangco et al.): https://arxiv.org/abs/2612.13843
+• Storms are Brewing in Orion: Survival of Exomoon Atmospheres Exposed to External Photoevaporation and Supernovae in the Orion Nebula Cluster (James G. Rogers et al.): https://arxiv.org/abs/2612.13871</description>
+      <enclosure url="https://cjcollin37.github.io/arxiv_digest/episodes/2026-12-10.mp3" length="3714925" type="audio/mpeg"/>
+      <guid isPermaLink="false">arxiv-digest-2026-12-10</guid>
+      <pubDate>Thu, 10 Dec 2026 11:00:00 +0000</pubDate>
+      <itunes:duration>0:07:44</itunes:duration>
+      <itunes:explicit>false</itunes:explicit>
+    </item>
+    <item>
+      <title>Dec 9: Vetting Neptunian desert TESS candidates against hierarchical triple false positives</title>
+      <description>• To be or not to be a Planet: multi-wavelength verification of deep desert Neptunes (Isobel S. Lockley et al.): https://arxiv.org/abs/2612.13499</description>
+      <enclosure url="https://cjcollin37.github.io/arxiv_digest/episodes/2026-12-09.mp3" length="1917613" type="audio/mpeg"/>
+      <guid isPermaLink="false">arxiv-digest-2026-12-09</guid>
+      <pubDate>Wed, 09 Dec 2026 11:00:00 +0000</pubDate>
+      <itunes:duration>0:04:00</itunes:duration>
+      <itunes:explicit>false</itunes:explicit>
+    </item>
+    <item>
+      <title>Dec 8: Magma ocean–envelope exchange: helium miscibility and 1D model validity</title>
+      <description>• Helium-silicate miscibility in super-Earths and sub-Neptunes (Akash Gupta et al.): https://arxiv.org/abs/2612.09506
+• Are Planets One-dimensional? Testing the Global-Mean Approximation for Primordial Magma Ocean Evolution (Ruizhi Zhan et al.): https://arxiv.org/abs/2612.10923
+• Dynamical Excitation of the Cold Classical Kuiper Belt (Amir Siraj et al.): https://arxiv.org/abs/2612.08196
+• Independent Detection and Gaia DR4 Statistical Validation of TIC 9066956 b (TIC 9066956.01): An Ultra-Short-Period Sub-Neptune in the Hot Neptunian Desert Orbiting an Isolated M3.5V Dwarf (Federico Velardo et al.): https://arxiv.org/abs/2612.10001</description>
+      <enclosure url="https://cjcollin37.github.io/arxiv_digest/episodes/2026-12-08.mp3" length="3177325" type="audio/mpeg"/>
+      <guid isPermaLink="false">arxiv-digest-2026-12-08</guid>
+      <pubDate>Tue, 08 Dec 2026 11:00:00 +0000</pubDate>
+      <itunes:duration>0:06:37</itunes:duration>
+      <itunes:explicit>false</itunes:explicit>
+    </item>
+  </channel>
+</rss>
