@@ -34,6 +34,7 @@ class Paper:
     reason: str = ""
     watched: list[str] = field(default_factory=list)
     priority: bool = False          # main subject is an always-feature topic
+    quiet_pick: bool = False        # below the bar, read in full because few papers cleared it
     # Notes from reading the paper (full text, or abstract when that's all there is)
     summary: str = ""
     key_results: list[str] = field(default_factory=list)

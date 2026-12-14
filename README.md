@@ -6,8 +6,9 @@ Every weekday morning this pipeline reads the new arXiv listings, picks out the 
 arXiv RSS (astro-ph.EP, .SR, .IM, physics.geo-ph)
    │  ~150–250 new + cross-listed papers/day
    ▼
-claude -p (Haiku) ── scores every abstract 0–10 against config.yaml
-   ▼                  (top scorers, watched authors and always-feature topics are featured)
+claude -p (Haiku) ── scores every title + abstract 0–10 against config.yaml
+   ▼                  (papers that meet the bar, watched authors and always-feature
+   ▼                   topics are featured; at least 2 a day)
 arXiv HTML or PDF ── full text of each featured paper
    ▼
 claude -p (Sonnet) ── reads each featured paper in full: summary, key results,
@@ -23,7 +24,7 @@ Email (MP3 attached)  +  optional private podcast feed on GitHub Pages
 
 Each run uses your Claude plan's usage like any Claude Code session: 5–6 Haiku calls to score abstracts, one Sonnet call per featured paper to read it in full (up to ~25k tokens each, usually 2–6 papers a day), and 2 short Sonnet calls to write. Check your usage page after the first few days; `fulltext.max_chars` and `selection.max_featured` are the knobs that matter.
 
-**What is read in full:** papers are *picked* from their abstracts (reading 150+ full papers a day would be far too much), but every featured paper is *summarized from its full text*: arXiv's HTML version when there is one, otherwise the PDF. References and acknowledgments are dropped, and very long papers keep their opening sections and conclusions. The email marks each paper "read in full", or "abstract only" in the rare case neither version could be read.
+**What is read in full:** every paper is first judged from its title and abstract (reading 150+ full papers a day would be far too much). The papers that meet your criteria (score 7+, a watched author, or an always-feature topic) are then *summarized from their full text*: arXiv's HTML version when there is one, otherwise the PDF. On a quiet day, when fewer than two papers meet the bar, the next best (scoring at least 5) are read in full too, marked "quiet-day pick". References and acknowledgments are dropped, and very long papers keep their opening sections and conclusions. The email marks each paper "read in full", or "abstract only" in the rare case neither version could be read.
 
 ---
 
@@ -75,7 +76,7 @@ Open the **Actions** tab, click **Daily arXiv digest** on the left (approve enab
 
 If it fails, open the run: the first step reports how many characters each secret has (never the values), and a red box at the top gives the reason.
 
-To make it run by itself every weekday morning, set up the morning trigger (step 9). GitHub's built-in schedule is also in the workflow, but it is unreliable: it can be late, skip days, or never fire at all.
+To make it run by itself every weekday morning, set up the morning trigger (step 9). The workflow doesn't use GitHub's built-in scheduler: on the original repo it ran about 17 hours late.
 
 ### 8. Optional: get the podcast in Apple Podcasts / Overcast
 After the first successful run:
@@ -85,8 +86,8 @@ After the first successful run:
 
 The feed is unlisted (marked so directories won't index it), but anyone with the URL can listen. Change the show name in `podcast.feed.title` and the artwork in `assets/` (see `assets/make_cover.py`).
 
-### 9. Morning trigger (recommended)
-A free external timer starts the workflow each weekday morning. It uses the same API as the **Run workflow** button, so it doesn't depend on GitHub's scheduler. If something has already sent today's digest, the run stops early, so you never get two.
+### 9. Morning trigger
+A free external timer starts the workflow each weekday morning, through the same API as the **Run workflow** button. Each arXiv announcement is sent only once: if its digest already went out (say you clicked **Run workflow** earlier), the run stops after about a minute.
 
 **a. Make a GitHub token that can only start this workflow.** Go to <https://github.com/settings/personal-access-tokens/new>:
 - Token name: `arxiv digest trigger`. Expiration: the longest option offered (note the date).
@@ -104,7 +105,9 @@ A free external timer starts the workflow each weekday morning. It uses the same
     - `Authorization: Bearer github_pat_...` (your token)
     - `Content-Type: application/json`
   - Request body: `{"ref":"main","inputs":{"force":"false","automated":"true"}}`
-- Save, then press **Test run**. A `204` response means GitHub accepted it: a run appears in the Actions tab and the digest arrives a few minutes later. `401` means a wrong or expired token; `404` means a wrong URL, or a token without access to this repo.
+- Save, then press **Test run**. A `204` response means GitHub accepted it, and a run appears in the Actions tab within seconds. On a weekday morning the digest arrives a few minutes later. At other times (evenings, weekends) the run ends in about a minute without sending, and the note at the top of the run says why. `401` means a wrong or expired token; `404` means a wrong URL, or a token without access to this repo.
+
+cron-job.org can also email you when a call fails; turn that on in the job's notification settings.
 
 When the token expires, make a new one and paste it into the cron-job.org header.
 
@@ -128,6 +131,7 @@ To switch, set `podcast.tts_engine: gemini` and add the `GEMINI_API_KEY` secret.
 | See more or fewer papers | `selection.featured_min_score` / `max_featured` |
 | Track a collaborator or competitor | add them to `profile.watch_authors` (their papers are always featured) |
 | Never miss a topic | add it to `profile.always_feature` (any paper whose main subject it is gets featured, flagged "priority topic") |
+| Get more (or no) full-text summaries on quiet days | `selection.min_featured` (default 2; papers below `also_min_score` are never read) |
 | Read less (or more) of each paper | `fulltext.max_chars` (default 100,000 characters, about 25k tokens) |
 | Scan more listings | add to `arxiv.categories` (e.g. `physics.ao-ph`, `physics.chem-ph`) |
 | Longer or shorter audio | `podcast.target_minutes` |
@@ -152,6 +156,7 @@ python -m venv .venv && .venv/bin/pip install -r requirements.txt   # also needs
 - **No email on a weekday:** arXiv doesn't announce on some holidays. The log will say the feed is stale, and nothing is sent.
 - **Gmail login error:** you need an app password (step 3), not your account password.
 - **Audio failed but email arrived:** the email says so, and the run log shows the TTS error. The digest is never held back by audio problems.
+- **A run ended after about a minute and sent nothing:** open it; the note at the top says why: no arXiv announcement that day (weekends, holidays), or that announcement's digest already went out. To send it anyway, use **Run workflow** (its *force* box is ticked by default).
 - **No email in the morning, no run in the Actions tab:** the trigger didn't fire. Check the cron-job.org job's history (it shows each call's response code) and whether the GitHub token has expired.
 - **Model names change:** models are set in `config.yaml` (`models.*`), so updating is a one-line edit. Aliases like `haiku` and `sonnet` also work.
 
@@ -167,5 +172,5 @@ digest/tts.py              Kokoro (local) and Gemini TTS, WAV joining, MP3 encod
 digest/emailer.py          HTML/text email and SMTP
 digest/podcast_feed.py     RSS podcast feed and episode pruning
 digest/texclean.py         LaTeX → Unicode for titles and abstracts
-.github/workflows/daily.yml  the weekday schedule
+.github/workflows/daily.yml  the workflow (started by the morning trigger or Run workflow)
 ```

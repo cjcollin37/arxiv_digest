@@ -120,9 +120,10 @@ def _paper_xml(p: Paper, with_reason: bool = False, with_notes: bool = False,
     authors = ", ".join(p.authors[:max_authors]) + (" et al." if len(p.authors) > max_authors else "")
     extra = f"\n<relevance_note>{escape(p.reason)}</relevance_note>" if with_reason and p.reason else ""
     watched = f"\n<watched_authors>{escape(', '.join(p.watched))}</watched_authors>" if p.watched else ""
+    quiet = "\n<quiet_day_pick>true</quiet_day_pick>" if with_notes and p.quiet_pick else ""
     body = _notes_xml(p) if with_notes and p.summary else f"<abstract>{escape(p.abstract_raw)}</abstract>"
     return (f'<paper id="{p.id}">\n<title>{escape(p.title_raw)}</title>\n'
-            f"<authors>{escape(authors)}</authors>{watched}\n"
+            f"<authors>{escape(authors)}</authors>{watched}{quiet}\n"
             f"<categories>{', '.join(p.categories)}</categories>\n"
             f"{body}{extra}\n</paper>")
 
@@ -292,12 +293,19 @@ DIGEST_SCHEMA = {
 }
 
 
+def _quiet_note(featured: list[Paper]) -> str:
+    if not any(p.quiet_pick for p in featured):
+        return ""
+    return ("\n\nPapers marked quiet_day_pick did not clear the reader's usual relevance bar; they are "
+            "the closest matches on a quiet day. Say so briefly instead of overselling them.")
+
+
 def write_digest(featured: list[Paper], profile: dict, model: str) -> dict:
     system = f"""You write the opening of a daily research digest of new arXiv papers for one researcher.
 
 {profile_block(profile)}
 
-The reader is an expert. Write in precise technical language, Unicode symbols rather than LaTeX, and no markdown. Never claim more than the notes support."""
+The reader is an expert. Write in precise technical language, Unicode symbols rather than LaTeX, and no markdown. Never claim more than the notes support.{_quiet_note(featured)}"""
 
     user = f"""Here are today's featured papers, most relevant first, each with notes from reading the paper.
 
@@ -370,7 +378,7 @@ The script goes straight to a text-to-speech engine, so write for the ear:
 - Each turn is one to four sentences. You may write <short pause> occasionally; use no other tags.
 - Put delivery directions only in the style field, never in the spoken text.
 
-Stick to what the papers say: each featured paper comes with notes from reading its full text (or only its abstract, where the notes say so). Go beyond the abstract: the methods, the key numbers, and the caveats. If a host speculates, make that clear."""
+Stick to what the papers say: each featured paper comes with notes from reading its full text (or only its abstract, where the notes say so). Go beyond the abstract: the methods, the key numbers, and the caveats. If a host speculates, make that clear.{_quiet_note(featured)}"""
 
     also_lines = "\n".join(f"- {p.title} ({p.authors[0].split()[-1] if p.authors else 'anon'} et al.)"
                            for p in also[:6]) or "- (none today)"

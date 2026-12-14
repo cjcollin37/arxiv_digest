@@ -1,11 +1,15 @@
 """Offline end-to-end test: real parsing/rendering, fake Claude/TTS/arXiv responses."""
-import io, json, math, struct, subprocess, sys, wave
+import contextlib, io, json, math, struct, subprocess, sys, tempfile, wave
+from collections import Counter
+from datetime import datetime as _datetime
 from pathlib import Path
 from unittest import mock
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from digest import arxiv_feed, fulltext, llm, tts  # noqa: E402
+from digest import arxiv_feed, emailer, fulltext, llm, tts  # noqa: E402
 import run  # noqa: E402
 
 FEED = (ROOT / "tests" / "sample_feed.xml").read_text()
@@ -17,7 +21,11 @@ def fake_get(url, contact, tries=4):
 
 NO_FULLTEXT = "2612.01002"      # pretend this paper has neither HTML nor a readable PDF
 PRIORITY = "2612.01003"         # low score, but an always-feature topic
+SCORES = {"2612.01001": (10, False), "2612.01002": (9, False),   # id -> (score, priority)
+          "2612.01004": (8, False), PRIORITY: (3, True)}
 READ_PROMPTS = {}
+PROMPTS = {}                    # last system/user prompt per call kind
+CALLS = Counter()
 
 
 def fake_fetch(paper_id, contact="", max_chars=100_000):
@@ -29,11 +37,13 @@ def fake_fetch(paper_id, contact="", max_chars=100_000):
 def fake_json_call(model, system, user, schema, max_tokens, effort):
     props = schema["properties"]
     ids = [l.split('"')[1] for l in user.splitlines() if l.startswith("<paper id=")]
+    kind = next(k for k in ("scores", "key_results", "headline", "segments", "x") if k in props or k == "x")
+    CALLS[kind] += 1
+    PROMPTS[kind] = (system, user)
     if "scores" in props:
         assert "Always-feature topics" in system and "Astrobiology" in system
-        table = {"2612.01001": 10, "2612.01002": 9, "2612.01004": 8, "2612.01003": 3}
-        return {"scores": [{"id": i, "score": table.get(i, 3), "reason": f"reason for {i}",
-                            "priority": i == PRIORITY} for i in ids]}
+        return {"scores": [{"id": i, "score": SCORES.get(i, (3, False))[0], "reason": f"reason for {i}",
+                            "priority": SCORES.get(i, (3, False))[1]} for i in ids]}
     if "key_results" in props:
         READ_PROMPTS[ids[0]] = user
         return {"summary": f"Summary {ids[0]}.", "key_results": [f"Result A {ids[0]}", "Result B"],
@@ -204,9 +214,90 @@ def test_pipeline(tmp_path=None):
     assert "watched: David Charbonneau" in html and "attached" in html
     assert "priority topic" in html and "Key results" in html and "Caveats:" in html
     assert "read in full" in html and "abstract only: full text unavailable" in html
+    assert not any(f["quiet_pick"] for f in d["featured"]) and "quiet-day pick" not in html
     mp3s = list(out.glob("*.mp3"))
     assert mp3s and mp3s[0].stat().st_size > 10_000
     print("pipeline ok:", ids, mp3s[0].name, mp3s[0].stat().st_size, "bytes")
+
+
+def _test_config(tmp: Path, **selection) -> Path:
+    """config.yaml without watched authors or audio, plus selection overrides."""
+    cfg = yaml.safe_load((ROOT / "config.yaml").read_text())
+    cfg["profile"]["watch_authors"] = []
+    cfg["podcast"]["enabled"] = False
+    cfg["selection"].update(selection)
+    path = tmp / "config.yaml"
+    path.write_text(yaml.safe_dump(cfg))
+    return path
+
+
+def _today(y, m, d):
+    """Stand-in for run.datetime with a fixed 'now' (7 am on the given day)."""
+    class Fixed(_datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return _datetime(y, m, d, 7, 0, tzinfo=tz)
+    return Fixed
+
+
+def test_quiet_day():
+    """Nothing clears the bar: the best of the rest are read in full, but never below also_min_score."""
+    tmp = Path(tempfile.mkdtemp())
+    cfg = _test_config(tmp, featured_min_score=7, also_min_score=5, min_featured=3)
+    quiet = {"2612.01001": (6, False), "2612.01002": (5, False), "2612.01004": (4, False), PRIORITY: (3, False)}
+    with mock.patch.object(arxiv_feed, "_get", fake_get), \
+         mock.patch("digest.arxiv_feed.time.sleep"), \
+         mock.patch.object(llm, "_json_call", fake_json_call), \
+         mock.patch.object(fulltext, "fetch", fake_fetch), \
+         mock.patch.dict(SCORES, quiet, clear=True), \
+         mock.patch.object(sys, "argv", ["run.py", "--dry-run", "--force", "--config", str(cfg)]):
+        assert run.main() == 0
+    d = json.loads((ROOT / "output" / "digest.json").read_text())
+    ids = [f["id"] for f in d["featured"]]
+    assert ids == ["2612.01001", "2612.01002"], ids        # 4/10 is below also_min_score: not read
+    assert all(f["quiet_pick"] for f in d["featured"])
+    assert "FULL TEXT OF 2612.01001" in READ_PROMPTS["2612.01001"]
+    system, user = PROMPTS["headline"]
+    assert "<quiet_day_pick>true</quiet_day_pick>" in user and "quiet day" in system
+    html = (ROOT / "output" / "digest.html").read_text()
+    assert html.count(">quiet-day pick</span>") == 2 and "scored below your usual bar" in html
+    print("quiet day ok:", ids)
+
+
+def test_sent_once():
+    """One digest per arXiv announcement: repeat triggers skip, --force resends, stale feeds are skipped."""
+    tmp = Path(tempfile.mkdtemp())
+    cfg = _test_config(tmp)
+    site = tmp / "site"
+    sent = []
+    fake_send = lambda subject, html, text, mp3: sent.append(subject)
+
+    def go(*flags, day=(2026, 12, 8)):            # the sample feed is from Tue Dec 8, 2026
+        out = io.StringIO()
+        with mock.patch.object(arxiv_feed, "_get", fake_get), \
+             mock.patch("digest.arxiv_feed.time.sleep"), \
+             mock.patch.object(llm, "_json_call", fake_json_call), \
+             mock.patch.object(fulltext, "fetch", fake_fetch), \
+             mock.patch.object(emailer, "send", fake_send), \
+             mock.patch.object(run, "SITE", site), \
+             mock.patch.object(run, "datetime", _today(*day)), \
+             mock.patch.dict("os.environ", {"GITHUB_ACTIONS": "true"}), \
+             mock.patch.object(sys, "argv", ["run.py", "--config", str(cfg), *flags]), \
+             contextlib.redirect_stdout(out):
+            assert run.main() == 0
+        return out.getvalue()
+
+    go()                                                       # morning trigger: sends, records it
+    assert len(sent) == 1 and json.loads((site / "sent.json").read_text())["announced"] == "2026-12-08"
+    scored = CALLS["scores"]
+    notice = go()                                              # second trigger, same announcement
+    assert len(sent) == 1 and CALLS["scores"] == scored        # stopped before any Claude call
+    assert "::notice title=Already sent::" in notice and "2026-12-08" in notice
+    go("--force")                                              # Run workflow button: sends again
+    assert len(sent) == 2
+    notice = go(day=(2026, 12, 9))                             # feed not updated (holiday): skip
+    assert len(sent) == 2 and "::notice title=Nothing to send::" in notice
+    print("sent once ok:", len(sent), "emails for 4 triggers")
 
 
 if __name__ == "__main__":
@@ -216,3 +307,5 @@ if __name__ == "__main__":
     test_json_call_auth_fails_fast(); print("auth fail-fast ok")
     test_gemini_engine(); print("gemini engine ok")
     test_pipeline()
+    test_quiet_day()
+    test_sent_once()

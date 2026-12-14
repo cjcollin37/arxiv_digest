@@ -1,59 +1,38 @@
 name: Daily arXiv digest
 
 on:
-  # The reliable morning trigger is an external timer (cron-job.org) that calls the
-  # workflow_dispatch API with automated=true; see README, "Morning trigger".
-  # GitHub's own scheduler is kept as a fallback, but it can delay or drop runs
-  # (in this repo it never fired at all). arXiv announces Sunday-Thursday
-  # evenings, so everything runs Monday-Friday.
-  schedule:
-    - cron: "17 11 * * 1-5"   # 5:17 am Chicago in winter, 6:17 am in summer
-    - cron: "43 13 * * 1-5"   # 7:43 am Chicago in winter
+  # Started each weekday morning by an external timer (cron-job.org) that calls the
+  # workflow_dispatch API; see README, "Morning trigger". arXiv announces Sunday to
+  # Thursday evenings, so the timer runs Monday to Friday.
+  #
+  # GitHub's own scheduler is not used: on the original repo it ran about 17 hours
+  # late (digests went out around 10 pm, and a run landing after midnight Eastern would
+  # send the next day's digest early). To use it anyway, uncomment these two lines:
+  # schedule:
+  #   - cron: "17 11 * * 1-5"   # 5:17 am Chicago in winter, if it ran on time
   workflow_dispatch:
     inputs:
       force:
-        description: "Run even if today's arXiv feed looks stale (use for testing)"
+        description: "Send even if this announcement's digest already went out, or the feed looks stale"
         type: boolean
         default: true
       automated:
-        description: "Set by the external timer: skip if today's digest already went out"
+        description: "Set by the morning timer (informational)"
         type: boolean
         default: false
 
 permissions:
-  contents: write   # lets the job publish the podcast feed to the gh-pages branch
-  actions: read     # lets automated runs see whether today's digest already went out
+  contents: write   # publishes the podcast feed and the sent-digest record (gh-pages branch)
 
+# Runs never overlap: a second trigger waits, then finds the digest already sent.
+# "Sent" is tracked per arXiv announcement in site/sent.json, so test runs on other
+# days never block the next morning's digest.
 concurrency:
   group: arxiv-digest
   cancel-in-progress: false
 
 jobs:
-  check:
-    runs-on: ubuntu-latest
-    outputs:
-      skip: ${{ steps.done.outputs.skip }}
-    steps:
-      - id: done
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          skip=false
-          # Automated triggers (GitHub's schedule or the external timer) never send twice a day.
-          # Runs are serialized by the concurrency group, so a second trigger waits and then skips.
-          if [ "${{ github.event_name }}" = schedule ] || [ "${{ inputs.automated }}" = true ]; then
-            n=$(gh run list -R "$GITHUB_REPOSITORY" --workflow daily.yml --status success \
-                  --created ">=$(date -u +%F)" --json databaseId --jq length)
-            if [ "${n:-0}" -gt 0 ]; then
-              skip=true
-              echo "::notice title=Already sent::Today's digest already ran successfully; skipping."
-            fi
-          fi
-          echo "skip=$skip" >> "$GITHUB_OUTPUT"
-
   digest:
-    needs: check
-    if: needs.check.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -103,10 +82,23 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if git ls-remote --exit-code --heads origin gh-pages >/dev/null 2>&1; then
+          # site/ holds the podcast feed and sent.json, the record of the last digest sent.
+          # If gh-pages can't be read, stop: starting from an empty site would send a
+          # duplicate digest and wipe the old episodes.
+          for attempt in 1 2 3; do
+            rc=0; git ls-remote --exit-code --heads origin gh-pages >/dev/null || rc=$?
+            if [ "$rc" = 0 ] || [ "$rc" = 2 ]; then break; fi
+            sleep 15
+          done
+          if [ "$rc" = 2 ]; then
+            echo "No gh-pages branch yet (first run)."
+          elif [ "$rc" = 0 ]; then
             git clone -q --depth 1 --branch gh-pages \
               "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" site
-            rm -rf site/.git
+            mv site/.git "$RUNNER_TEMP/site.git"   # kept outside site/ to detect changes later
+          else
+            echo "::error title=Could not read gh-pages::git ls-remote failed with exit code $rc"
+            exit 1
           fi
 
       - name: Build and send digest
@@ -132,20 +124,26 @@ jobs:
             echo "::error title=Missing secret::CLAUDE_CODE_OAUTH_TOKEN is not set"; exit 1
           fi
           echo "Claude token: ${#CLAUDE_CODE_OAUTH_TOKEN} characters, starts with ${CLAUDE_CODE_OAUTH_TOKEN:0:12}"
+          echo "Trigger: ${{ github.event_name }}, automated=${{ inputs.automated }}, force=${{ inputs.force }}"
           claude --version
           python run.py ${{ (github.event_name == 'workflow_dispatch' && (inputs.force == true || inputs.force == 'true')) && '--force' || '' }}
 
       - name: Publish podcast feed
-        if: hashFiles('site/feed.xml') != ''
+        if: hashFiles('site/feed.xml', 'site/sent.json') != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cd site
+          if [ -d "$RUNNER_TEMP/site.git" ] && \
+             [ -z "$(git --git-dir="$RUNNER_TEMP/site.git" --work-tree=. status --porcelain)" ]; then
+            echo "Nothing new to publish."
+            exit 0
+          fi
           git init -q -b gh-pages
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git commit -q -m "Episode $(date -u +%F)"
+          git commit -q -m "Digest $(date -u +%F)"
           # Force-push a single commit so old episodes don't bloat the repo history.
           git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
 

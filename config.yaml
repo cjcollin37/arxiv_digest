@@ -66,9 +66,14 @@ arxiv:
   # this value is only a fallback.
   contact_email: ""
 
+# Every paper is judged from its title and abstract (scored 0-10 against the
+# profile above). Papers that meet the bar are then read in full and summarized.
 selection:
   featured_min_score: 7   # read in full: detailed summary in the email, and a podcast segment
   max_featured: 10
+  # Quiet days: if fewer papers than this clear the bar, the best of the rest are read
+  # in full too (only papers scoring at least also_min_score), marked "quiet-day pick".
+  min_featured: 2
   also_min_score: 5       # one line each under "Also worth a look"
   max_also: 10
 
@@ -111,7 +116,7 @@ podcast:
   # if you ever hear one host's voice carry into the other's lines.
   mode: multi_speaker
 
-  # Optional private podcast feed on GitHub Pages (see README, step 6).
+  # Optional private podcast feed on GitHub Pages (see README, step 8).
   feed:
     enabled: true
     # Leave blank: worked out from the repo (https://<owner>.github.io/<repo>).

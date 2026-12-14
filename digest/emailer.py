@@ -40,6 +40,9 @@ def render_html(day: date, digest: dict, featured: list[Paper], also: list[Paper
         if p.watched:
             badges += (f'<span style="background:#fde68a;color:#78350f;border-radius:4px;padding:1px 6px;'
                        f'font-size:12px;margin-left:6px;">watched: {escape(", ".join(p.watched))}</span>')
+        if p.quiet_pick:
+            badges += ('<span style="background:#e5e7eb;color:#374151;border-radius:4px;padding:1px 6px;'
+                       'font-size:12px;margin-left:6px;">quiet-day pick</span>')
         results = ""
         if p.key_results:
             items = "".join(f'<li style="margin-bottom:3px;">{escape(r)}</li>' for r in p.key_results)
@@ -73,6 +76,9 @@ def render_html(day: date, digest: dict, featured: list[Paper], also: list[Paper
             f'<span style="font-size:13px;color:#444;">{escape(p.reason)}</span></li>' for p in also)
         also_html = f'<h3 style="font-size:15px;margin:28px 0 10px;">Also worth a look</h3><ul style="padding-left:18px;font-size:14px;">{rows}</ul>'
 
+    quiet = (" Papers marked “quiet-day pick” scored below your usual bar; they were read in full "
+             "because few papers cleared it today.") if any(p.quiet_pick for p in featured) else ""
+
     listen = ""
     if episode_url:
         listen = f'<p style="font-size:14px;">🎧 <a href="{episode_url}">Listen to today\'s episode</a></p>'
@@ -92,7 +98,7 @@ def render_html(day: date, digest: dict, featured: list[Paper], also: list[Paper
   {also_html}
   <hr style="border:none;border-top:1px solid #e5e7eb;margin:24px 0 10px;">
   <div style="font-size:12px;color:#6b7280;">Scanned {stats['scanned']} new papers in {escape(', '.join(stats['categories']))}.
-  Featured papers are AI-summarized from their full text (or the abstract where marked); papers are picked from their abstracts. Check the paper before citing.</div>
+  Featured papers are AI-summarized from their full text (or the abstract where marked); papers are picked from their titles and abstracts. Check the paper before citing.{escape(quiet)}</div>
 </div></body></html>"""
 
 
@@ -103,7 +109,8 @@ def render_text(day: date, digest: dict, featured: list[Paper], also: list[Paper
     if episode_url:
         lines += [f"Listen: {episode_url}", ""]
     for p in featured:
-        tags = (" [priority topic]" if p.priority else "") + (f" [watched: {', '.join(p.watched)}]" if p.watched else "")
+        tags = ((" [priority topic]" if p.priority else "") + (f" [watched: {', '.join(p.watched)}]" if p.watched else "")
+                + (" [quiet-day pick]" if p.quiet_pick else ""))
         source = "full text" if p.fulltext_source in ("arXiv HTML", "PDF") else "abstract only"
         lines += [f"* {p.title}{tags}", f"  {p.short_authors()}  ({p.score}/10, {source})", "",
                   f"  {p.summary or p.abstract}"]
