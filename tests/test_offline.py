@@ -187,6 +187,14 @@ def test_parse():
     assert ps[0].watched == ["David Charbonneau"]
     assert ps[3].watched == []            # Paul Charbonneau is not David
     assert ps[4].watched == ["Robin Wordsworth"]  # middle initial OK
+    # Affiliations in parentheses must not hide a watched author (or become extra "authors")
+    names = arxiv_feed._split_authors(
+        "Tait W. Oberg (Princeton University), David Charbonneau (Harvard, CfA), "
+        "R. D. Wordsworth (1 and 2) ((1) SEAS, (2) EPS), Paul Charbonneau")
+    assert names == ["Tait W. Oberg", "David Charbonneau", "R. D. Wordsworth", "Paul Charbonneau"], names
+    q = arxiv_feed.Paper("x", "t", names, "a", [], "new")
+    arxiv_feed.mark_watched([q], ["Robin Wordsworth", "David Charbonneau"])
+    assert q.watched == ["David Charbonneau", "Robin Wordsworth"], q.watched
 
 
 def test_pipeline(tmp_path=None):

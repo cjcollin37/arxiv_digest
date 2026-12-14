@@ -74,9 +74,17 @@ def _local(tag: str) -> str:
     return tag.rsplit("}", 1)[-1]
 
 
+_paren_re = re.compile(r"\s*\([^()]*\)")
+
+
 def _split_authors(creators: str) -> list[str]:
-    parts = re.split(r",\s*|\s+and\s+", creators.strip())
-    return [p.strip() for p in parts if p.strip()]
+    """Author names, without the affiliations some submitters add in parentheses:
+    "A. Smith (MIT), B. Jones (1 and 2) ((1) Caltech, (2) JPL)" -> ["A. Smith", "B. Jones"]."""
+    s, prev = creators.strip(), None
+    while s != prev:                     # innermost parentheses first, so nesting works
+        prev, s = s, _paren_re.sub("", s)
+    parts = re.split(r",\s*|\s+and\s+", s)
+    return [n for n in (p.split("(")[0].strip() for p in parts) if n]
 
 
 def parse_feed(xml_text: str, listed_in: str) -> list[Paper]:

@@ -97,7 +97,7 @@ A free external timer starts the workflow each weekday morning, through the same
 
 **b. Create the timer.** Sign up free at <https://cron-job.org>, then **Create cronjob**:
 - **URL:** `https://api.github.com/repos/<github-username>/<repo-name>/actions/workflows/daily.yml/dispatches`
-- **Schedule:** custom, Monday–Friday at 5:20 am, time zone your own (e.g. `America/Chicago`), so it stays at 5:20 through daylight saving changes.
+- **Schedule:** custom, Monday–Friday at 5:20 and 7:20 am, time zone your own (e.g. `America/Chicago`), so it stays put through daylight saving changes. The 7:20 call is a free retry: if the 5:20 run already sent the digest, it stops after a minute; if that run failed, or arXiv's feed was late, it tries again.
 - **Advanced** tab:
   - Request method: **POST**
   - Headers (one per line):

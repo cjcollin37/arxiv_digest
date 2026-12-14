@@ -64,12 +64,17 @@ jobs:
 
       - name: Install dependencies
         run: |
-          pip install -r requirements.txt
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          pip install -r requirements.txt || { sleep 30; pip install -r requirements.txt; }
+          # ffmpeg only encodes the MP3: without it the email still goes out, minus the audio.
+          if ! command -v ffmpeg >/dev/null; then
+            { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; } ||
+              echo "::warning title=No ffmpeg::Could not install ffmpeg, so today's email has no audio"
+          fi
 
       - name: Install Claude Code
         run: |
-          curl -fsSL https://claude.ai/install.sh | bash
+          curl -fsSL https://claude.ai/install.sh | bash ||
+            { sleep 30; curl -fsSL https://claude.ai/install.sh | bash; }
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       - name: Cache Kokoro voice model
@@ -123,7 +128,11 @@ jobs:
           if [ -z "$CLAUDE_CODE_OAUTH_TOKEN" ]; then
             echo "::error title=Missing secret::CLAUDE_CODE_OAUTH_TOKEN is not set"; exit 1
           fi
-          echo "Claude token: ${#CLAUDE_CODE_OAUTH_TOKEN} characters, starts with ${CLAUDE_CODE_OAUTH_TOKEN:0:12}"
+          echo "Claude token: ${#CLAUDE_CODE_OAUTH_TOKEN} characters"
+          case "$CLAUDE_CODE_OAUTH_TOKEN" in
+            sk-ant-oat*) ;;
+            *) echo "::warning title=Unexpected token::CLAUDE_CODE_OAUTH_TOKEN doesn't look like a token from claude setup-token (those start with sk-ant-oat)" ;;
+          esac
           echo "Trigger: ${{ github.event_name }}, automated=${{ inputs.automated }}, force=${{ inputs.force }}"
           claude --version
           python run.py ${{ (github.event_name == 'workflow_dispatch' && (inputs.force == true || inputs.force == 'true')) && '--force' || '' }}
